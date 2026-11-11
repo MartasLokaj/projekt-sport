@@ -901,6 +901,10 @@ body, round mitten hands, sturdier legs, chunky shoes).
   and is carried, then skis on. Not judged: how smooth the motion looks (only still screenshots), the far-behind
   ("pack") flight, three/four views, real phones.
 
+### Next (the user's plan, said 2026-11-11 for the next session)
+- New, harder ski runs: jumping from mountain to mountain "and more". The rescue helicopter is meant to be used
+  there too (e.g. fetching a skier who misses a jump). Nothing designed yet: plan it with the user first.
+
 ## Known open points
 - Verify 60 fps on the MacBook Air; quality knobs are in `TUNING.scenery` (`maxPixelRatio`, bloom, `seaDetail`).
 - On real phones, maybe tune: `curveSign` (curve direction), `minArmRadius` (wrist check), swing power curve.
