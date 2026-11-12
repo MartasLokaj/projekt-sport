@@ -11,6 +11,8 @@ import type { LookPreset } from './backdrop.ts';
 // risky way with rocks and a kicker, and a wider, winding, safe way with gates. They join again further down.
 // Look (S3): soft snow, firs with snow on their branches, faceted ochre rocks with snow caps, big cliffs on the
 // valley walls. Colours come from the look preset (applyLook).
+// Slow-downs: roads cross the run (a warning sign stands before each) and patches of gravel lie in it. Both brake
+// a skier who rides over them (RacerPhysics), so the JUMP button is for clearing them.
 
 export type Obstacle = { x: number; d: number; radius: number; height: number; kind: 'tree' | 'rock' | 'sign'; size: number; turn: number };
 export type Gate = { d: number; x: number; width: number; colour: string; flags: THREE.Group | null };
@@ -20,6 +22,10 @@ type Kicker = { d: number; x: number };
 /** A fork from `from` to `to`; side = which way (−1 left, +1 right) the risky lane goes. */
 export type Fork = { from: number; to: number; side: number; signAt: number };
 type Rollers = { from: number; to: number };
+/** A road across the whole run from d to d + width: skiing over it brakes hard, so jump it. */
+export type Road = { d: number; width: number };
+/** A patch of gravel in the run (an ellipse: rx across, rd down the run): it brakes, so go round or jump it. */
+export type Gravel = { x: number; d: number; rx: number; rd: number };
 
 /** Seeded random numbers 0..1 (mulberry32). */
 function random(seed: number): () => number {
@@ -49,6 +55,8 @@ export class Course {
   readonly kickers: Kicker[] = [];
   readonly obstacles: Obstacle[] = [];
   readonly forks: Fork[] = [];
+  readonly roads: Road[] = [];
+  readonly gravel: Gravel[] = [];
   private readonly rollers: Rollers[] = [];
   private readonly buckets = new Map<number, Obstacle[]>();
   /** Height of the run's middle every metre, from d = -BEFORE_START. */
@@ -124,6 +132,36 @@ export class Course {
       this.gates.push({ d: at, x: lane.c + side * c.gateOffset * lane.hw, width: c.gateWidth, colour: side > 0 ? '#e5484d' : '#2f6fde', flags: null });
     }
     const nearGate = (d: number, margin: number): boolean => this.gates.some((g) => Math.abs(g.d - d) < margin);
+
+    // Roads and gravel (their own random numbers, so the rest of the run stays as it was). A road goes to the nearest
+    // place that is clear of gates, kickers, rollers and forks.
+    const rand2 = random(c.seed + 500);
+    const nearRoller = (d: number, margin: number): boolean => this.rollers.some((r) => d > r.from - margin && d < r.to + margin);
+    for (const share of c.roads.at) {
+      const wanted = Math.round(share * c.length);
+      const taken = (at: number): boolean => nearGate(at + c.roads.width / 2, c.roads.width / 2 + 7) || nearKicker(at, 30) || nearRoller(at, 12) || inFork(at, 25);
+      // The nearest free place, looking both ways from where it is wanted.
+      let at = wanted;
+      for (let off = 0; off < 240 && taken(at); off += 2) at = taken(wanted + off) ? wanted - off : wanted + off;
+      if (!taken(at) && at > 100 && at < c.length - 100) this.roads.push({ d: at, width: c.roads.width });
+    }
+    const nearRoad = (d: number, margin: number): boolean => this.roads.some((r) => d > r.d - margin && d < r.d + r.width + margin);
+    for (let d = c.gravel.first; d < c.length - 80; d += c.gravel.every) {
+      const pick = rand2() < 0.5 ? -1 : 1;
+      // The nearest place clear of forks, kickers, rollers, roads and other gravel.
+      const taken = (at: number): boolean =>
+        inFork(at, 15) || nearKicker(at, 14) || nearRoad(at, 28) || nearRoller(at, 8) || this.gravel.some((g) => Math.abs(g.d - at) < 45);
+      let at: number = d;
+      for (let off = 0; off < 70 && taken(at); off += 2) at = taken(d + off) ? d - off : d + off;
+      if (taken(at) || at < 90 || at > c.length - 80) continue;
+      // Beside the nearest gate, not in it.
+      const gate = this.gates.find((g) => Math.abs(g.d - at) < 16);
+      const hw = this.halfWidth(at);
+      const side = gate ? -Math.sign(gate.x - this.centre(at)) || pick : pick;
+      this.gravel.push({ x: this.centre(at) + side * 0.42 * hw, d: at, rx: c.gravel.widthShare * hw, rd: c.gravel.length / 2 });
+    }
+    /** No tree or rock on a road or in gravel. */
+    const paved = (x: number, d: number): boolean => nearRoad(d, 2) || this.gravel.some((g) => ((x - g.x) / (g.rx + 1)) ** 2 + ((d - g.d) / (g.rd + 1)) ** 2 < 1);
     const busy = (d: number, margin: number): boolean =>
       nearKicker(d, margin + 4) || nearGate(d, margin) || inFork(d, 10) || d < 60 || Math.abs(d - c.length) < 40;
 
@@ -149,7 +187,8 @@ export class Course {
       const trees = 2 + Math.floor(rand() * 3);
       for (let i = 0; i < trees; i++) {
         const size = 0.8 + rand() * 0.5;
-        this.addObstacle({ x: x + (rand() * 2 - 1) * 2.2, d: at + (rand() * 2 - 1) * 3, radius: 0.55 * size, height: 4 * size, kind: 'tree', size, turn: rand() * 6.28 });
+        const tree: Obstacle = { x: x + (rand() * 2 - 1) * 2.2, d: at + (rand() * 2 - 1) * 3, radius: 0.55 * size, height: 4 * size, kind: 'tree', size, turn: rand() * 6.28 };
+        if (!paved(tree.x, tree.d)) this.addObstacle(tree);
       }
     }
     // Lone rocks.
@@ -158,7 +197,8 @@ export class Course {
       if (busy(at, 7)) continue;
       const size = 0.6 + rand() * 0.6;
       const x = this.centre(at) + (rand() * 2 - 1) * 0.85 * this.halfWidth(at);
-      this.addObstacle({ x, d: at, radius: size, height: size * 0.9, kind: 'rock', size, turn: rand() * 6.28 });
+      const turn = rand() * 6.28;
+      if (!paved(x, at)) this.addObstacle({ x, d: at, radius: size, height: size * 0.9, kind: 'rock', size, turn });
     }
     // The risky way of each fork: rocks to weave between (not on its kicker).
     for (const fork of this.forks) {
@@ -282,6 +322,15 @@ export class Course {
     return Math.max(0, out);
   }
 
+  /** What is under the skis at x, d: a road, gravel, or snow (null). */
+  surface(x: number, d: number): 'road' | 'gravel' | null {
+    for (const r of this.roads) if (d >= r.d && d <= r.d + r.width) return this.outside(x, d) < 1.5 ? 'road' : null;
+    for (const g of this.gravel) {
+      if (Math.abs(d - g.d) <= g.rd && ((x - g.x) / g.rx) ** 2 + ((d - g.d) / g.rd) ** 2 < 1) return 'gravel';
+    }
+    return null;
+  }
+
   /** How much of a kicker is under x, d (0..1), so the ramp can be coloured and seen from afar. */
   kickerShare(x: number, d: number): number {
     const c = TUNING.ski.course;
@@ -349,9 +398,17 @@ export class Course {
     const trunkGeometry = new THREE.CylinderGeometry(0.12, 0.16, 1, 6).translate(0, 0.5, 0);
     const rock = rockShape();
     const rand = random(TUNING.ski.course.seed + 100);
+    const pebbleRand = random(TUNING.ski.course.seed + 700);
     const look = TUNING.ski.look;
     const c = TUNING.ski.course;
     const matrix = new THREE.Matrix4();
+    const slow = {
+      asphalt: new THREE.MeshStandardMaterial({ color: c.roads.colour, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      line: new THREE.MeshBasicMaterial({ color: c.roads.line, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+      gravel: new THREE.MeshStandardMaterial({ color: c.gravel.colour, roughness: 1, flatShading: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      pebble: new THREE.MeshStandardMaterial({ color: c.gravel.pebbleColour, roughness: 0.9, flatShading: true }),
+      sign: warningTexture(),
+    };
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
 
@@ -405,6 +462,30 @@ export class Course {
       place(group, [[tree.green, m.foliage], [tree.snow, m.capSnow]], crowns);
       place(group, [[trunkGeometry, m.trunk]], trunks);
       place(group, [[rock.rock, m.rock], [rock.snow, m.capSnow]], rocks);
+      // Roads (with a warning sign on each side before them) and gravel.
+      for (const road of this.roads) {
+        if (road.d >= from && road.d < to) group.add(this.roadMesh(road, slow.asphalt), this.roadLine(road, slow.line));
+        const signAt = road.d - c.roads.signBefore;
+        if (signAt >= from && signAt < to) {
+          const { lo, hi } = this.bounds(signAt);
+          for (const x of [lo - 0.6, hi + 0.6]) group.add(this.warningSign(x, signAt, slow.sign));
+        }
+      }
+      const pebbles: THREE.Matrix4[] = [];
+      for (const g of this.gravel) {
+        if (g.d < from || g.d >= to) continue;
+        group.add(this.gravelMesh(g, slow.gravel));
+        for (let i = 0; i < c.gravel.pebbles; i++) {
+          const angle = pebbleRand() * 6.28;
+          const far = Math.sqrt(pebbleRand()) * 0.9;
+          const x = g.x + Math.cos(angle) * g.rx * far;
+          const d = g.d + Math.sin(angle) * g.rd * far;
+          const size = 0.1 + pebbleRand() * 0.16;
+          q.setFromAxisAngle(up, pebbleRand() * 6.28);
+          pebbles.push(new THREE.Matrix4().compose(new THREE.Vector3(x, this.height(x, d) + size * 0.25, -d), q, new THREE.Vector3(size, size * 0.8, size)));
+        }
+      }
+      place(group, [[rock.rock, slow.pebble]], pebbles);
       this.chunks.push({ from, group });
       root.add(group);
     }
@@ -418,6 +499,100 @@ export class Course {
     root.add(this.arch(0, 'START', '#2f6fde'), this.arch(this.length, 'FINISH', '#e5484d'));
     for (const fork of this.forks) root.add(this.forkSign(fork));
     return root;
+  }
+
+  /** A strip laid on the ground across the run: the road's asphalt. */
+  private roadMesh(road: Road, material: THREE.Material): THREE.Mesh {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const rows = Math.round(road.width / 0.5);
+    let columns = 0;
+    for (let r = 0; r <= rows; r++) {
+      const d = road.d + (r / rows) * road.width;
+      // The same columns in every row: from the widest edges anywhere on the road.
+      const lo = Math.min(this.bounds(road.d).lo, this.bounds(road.d + road.width).lo) - 1.5;
+      const hi = Math.max(this.bounds(road.d).hi, this.bounds(road.d + road.width).hi) + 1.5;
+      columns = Math.ceil(hi - lo);
+      for (let k = 0; k <= columns; k++) {
+        const x = lo + ((hi - lo) * k) / columns;
+        positions.push(x, this.height(x, d) + 0.06, -d);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let k = 0; k < columns; k++) {
+        const a = r * (columns + 1) + k;
+        indices.push(a, a + 1, a + columns + 1, a + 1, a + columns + 2, a + columns + 1);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  /** The dashed line along the middle of a road. */
+  private roadLine(road: Road, material: THREE.Material): THREE.Mesh {
+    const positions: number[] = [];
+    const d = road.d + road.width / 2;
+    const { lo, hi } = this.bounds(d);
+    for (let x = lo - 1; x < hi; x += 2.4) {
+      const corner = (cx: number, cd: number): void => void positions.push(cx, this.height(cx, cd) + 0.09, -cd);
+      for (const [cx, cd] of [[x, d - 0.14], [x + 1.3, d - 0.14], [x, d + 0.14], [x + 1.3, d - 0.14], [x + 1.3, d + 0.14], [x, d + 0.14]]) corner(cx, cd);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    return new THREE.Mesh(geometry, material);
+  }
+
+  /** A patch of gravel laid on the ground: a wobbly ellipse. */
+  private gravelMesh(g: Gravel, material: THREE.Material): THREE.Mesh {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const rings = 4;
+    const spokes = 20;
+    positions.push(g.x, this.height(g.x, g.d) + 0.05, -g.d);
+    for (let ring = 1; ring <= rings; ring++) {
+      for (let k = 0; k < spokes; k++) {
+        const angle = (k / spokes) * Math.PI * 2;
+        const far = (ring / rings) * (1 + 0.1 * Math.sin(angle * 3 + g.d) + 0.06 * Math.sin(angle * 7 + g.x));
+        const x = g.x + Math.cos(angle) * g.rx * far;
+        const d = g.d + Math.sin(angle) * g.rd * far;
+        positions.push(x, this.height(x, d) + 0.05, -d);
+      }
+    }
+    for (let k = 0; k < spokes; k++) indices.push(0, 1 + ((k + 1) % spokes), 1 + k);
+    for (let ring = 1; ring < rings; ring++) {
+      for (let k = 0; k < spokes; k++) {
+        const a = 1 + (ring - 1) * spokes + k;
+        const b = 1 + (ring - 1) * spokes + ((k + 1) % spokes);
+        indices.push(a, b, a + spokes, b, b + spokes, a + spokes);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  /** A yellow warning sign on a post beside the run, facing the skiers coming down. */
+  private warningSign(x: number, d: number, texture: THREE.Texture): THREE.Group {
+    const group = new THREE.Group();
+    group.position.set(x, this.height(x, d), -d);
+    group.rotation.y = -THREE.MathUtils.degToRad(this.direction(d));
+    group.scale.setScalar(1.7);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), new THREE.MeshStandardMaterial({ color: '#6b4a32' }));
+    post.position.y = 1.1;
+    post.castShadow = true;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+    board.position.set(0, 2.3, 0.1);
+    group.add(post, board);
+    return group;
   }
 
   /** Colours from the look preset. */
@@ -711,4 +886,27 @@ function gateFlags(colour: string, width: number): THREE.Group {
   }
   group.userData.flag = flag;
   return group;
+}
+
+/** The warning sign's face: a yellow diamond with JUMP on it. */
+function warningTexture(): THREE.Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.beginPath();
+  ctx.moveTo(128, 6), ctx.lineTo(250, 128), ctx.lineTo(128, 250), ctx.lineTo(6, 128);
+  ctx.closePath();
+  ctx.fillStyle = '#ffd43b';
+  ctx.fill();
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#1f2933';
+  ctx.stroke();
+  ctx.fillStyle = '#1f2933';
+  ctx.font = '900 58px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('JUMP', 128, 134);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }

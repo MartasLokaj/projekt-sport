@@ -753,6 +753,13 @@ export class Ski {
       } else if (event === 'land_big') {
         this.puffs.burst(feet, 10, 1.1, 3);
         this.cue(e, 'land_big');
+      } else if (event === 'road') {
+        // Skis on asphalt: a jolt on the phone (the same buzz as a hard landing).
+        this.puffs.burst(feet, 5, 0.6, 2);
+        this.cue(e, 'land_big');
+      } else if (event === 'gravel') {
+        this.puffs.burst(feet, 3, 0.5, 1.5);
+        this.cue(e, 'land');
       } else if (event === 'land') {
         this.puffs.burst(feet, 4, 0.7, 2);
       } else if (event === 'jump') {

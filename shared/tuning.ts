@@ -1221,6 +1221,17 @@ export const TUNING = {
       islandEvery: 55,
       rockEvery: 20,
       /**
+       * Roads across the run: where (shares of the run's length; each goes to the nearest place clear of gates,
+       * kickers, rollers and forks), how wide (m, the distance to jump), how far before it the warning signs stand (m), colours.
+       */
+      roads: { at: [0.2, 0.47, 0.76], width: 4.5, signBefore: 32, colour: '#4b5059', line: '#f2c94c' },
+      /**
+       * Gravel patches in the run: wanted at `first` m and then every `every` m, each put at the nearest place clear
+       * of forks, kickers, rollers, roads and other gravel (or left out); `length` m down the run and
+       * widthShare of the run's half width across; colours and how many loose stones lie on each.
+       */
+      gravel: { first: 150, every: 140, length: 12, widthShare: 0.4, colour: '#8c8174', pebbleColour: '#6f665c', pebbles: 16 },
+      /**
        * Forks: the run splits into two ways and joins again. One way is short, straight and narrow with rocks and a
        * kicker (fast but risky), the other is wider and winding with gates (safe). A forested ridge between them hides
        * one from the other. at = where each fork starts (share of the run), length and ramp (how long the split takes) in
@@ -1264,6 +1275,13 @@ export const TUNING = {
       skierRadius: 0.45,
       /** Riding between a gate's flags adds this speed. */
       gateBoost: 3.5,
+      /**
+       * Slow-downs. Road: riding onto it keeps only `keep` of the speed, then it brakes by `brake` m/s² while on it,
+       * never below minSpeed. Gravel: brakes by `brake` m/s² while on it, never below minSpeed. In the air neither
+       * does anything, so jumping over them costs nothing.
+       */
+      road: { keep: 0.6, brake: 6, minSpeed: 6 },
+      gravel: { brake: 9, minSpeed: 8 },
       /** After the finish line the skier brakes this hard (m/s²). */
       finishBrake: 6,
     },
@@ -1331,12 +1349,12 @@ export const TUNING = {
     /**
      * Computer racers per level: how far ahead they look (seconds of travel), how often they rethink (ms), how wobbly
      * their steering is, how likely they tuck on a straight, take the risky way at a fork, care about gates, jump
-     * kickers, and an extra push (m/s², + faster / − slower).
+     * kickers, jump a road (`road`), and an extra push (m/s², + faster / − slower).
      */
     cpu: {
-      easy: { look: 0.6, reactionMs: 260, wobble: 0.25, tuck: 0.25, risky: 0.2, gates: 0.1, jump: 0.3, push: -0.8 },
-      normal: { look: 0.9, reactionMs: 160, wobble: 0.12, tuck: 0.55, risky: 0.4, gates: 0.3, jump: 0.7, push: 0 },
-      pro: { look: 1.1, reactionMs: 90, wobble: 0.05, tuck: 0.85, risky: 0.7, gates: 0.4, jump: 1, push: 0.5 },
+      easy: { look: 0.6, reactionMs: 260, wobble: 0.25, tuck: 0.25, risky: 0.2, gates: 0.1, jump: 0.3, road: 0.5, push: -0.8 },
+      normal: { look: 0.9, reactionMs: 160, wobble: 0.12, tuck: 0.55, risky: 0.4, gates: 0.3, jump: 0.7, road: 0.8, push: 0 },
+      pro: { look: 1.1, reactionMs: 90, wobble: 0.05, tuck: 0.85, risky: 0.7, gates: 0.4, jump: 1, road: 0.97, push: 0.5 },
     },
     /** Shirt and skin colours for computer racers (only colours no player wears are used). */
     cpuSkins: ['#f3c79a', '#dba571', '#ffe0c7', '#b67b4c'],

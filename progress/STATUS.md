@@ -901,9 +901,26 @@ body, round mitten hands, sturdier legs, chunky shoes).
   and is carried, then skis on. Not judged: how smooth the motion looks (only still screenshots), the far-behind
   ("pack") flight, three/four views, real phones.
 
+### Skiing: harder runs — plan agreed 2026-11-12, step 1 built, waiting for the user's test
+- The user's plan: more ski runs to choose from by difficulty and by how long they take; today's run is the RED
+  one; obstacles "everywhere" that throw you off or speed you up; jumps from mountain to mountain and over things
+  that slow you (a road, stones) so the JUMP button matters; later best times and a relay.
+- Agreed order: (1) roads + gravel on the red run, (2) mountain-to-mountain gaps (helicopter fishes out who falls),
+  (3) several runs + a picker on the Skiing card (blue short, red = today's, black, black long, "Canyon"),
+  (4) best times, relay. Still open: something that speeds you up besides gates (ice strip / boost arrows).
+- Step 1 built 2026-11-12: three roads across the run (asphalt, dashed yellow line, yellow JUMP signs 32 m before,
+  both sides) and five gravel patches. Riding onto a road keeps 60 % of the speed and brakes; gravel brakes while
+  on it; in the air neither does anything. Code: `host/ski/course.ts` (`roads`, `gravel`, `surface()`, `roadMesh`,
+  `roadLine`, `gravelMesh`, `warningSign`; own random stream so the rest of the run did not move; trees/rocks on
+  them removed), `host/ski/racer.ts` (`surface`, events `road` / `gravel`), `host/ski/cpu.ts` (CPU jumps roads by
+  the level's `road` chance, steers round gravel), tuning `TUNING.ski.course.roads` / `.gravel`,
+  `TUNING.ski.physics.road` / `.gravel`. Phone: road = the hard-landing buzz, gravel = the light one (no new cue).
+- Checked: Node simulation (no jump 21 → 17 m/s after a road, a well-timed jump loses nothing; a full gravel
+  patch about −25 %; CPU road hits per run: easy 1.85, normal 0.65, pro 0.05 of 3) and one Chrome screenshot of
+  the road and the signs. NOT seen: gravel on screen, whether the jump timing feels fair on a real phone.
+
 ### Next (the user's plan, said 2026-11-11 for the next session)
-- New, harder ski runs: jumping from mountain to mountain "and more". The rescue helicopter is meant to be used
-  there too (e.g. fetching a skier who misses a jump). Nothing designed yet: plan it with the user first.
+- Step 2 of the plan above: mountain-to-mountain gaps, with the rescue helicopter for a skier who misses.
 
 ## Known open points
 - Verify 60 fps on the MacBook Air; quality knobs are in `TUNING.scenery` (`maxPixelRatio`, bloom, `seaDetail`).

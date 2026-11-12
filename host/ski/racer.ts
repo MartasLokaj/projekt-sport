@@ -11,7 +11,7 @@ import type { Course } from './course.ts';
 
 /** push: extra acceleration on the ground in m/s² (catching up, the computer's level; negative = held back). */
 export type RacerInput = { steer: number; tuck: boolean; jump: boolean; push?: number };
-export type RacerEvent = 'crash' | 'land' | 'land_big' | 'gate' | 'jump' | 'finish';
+export type RacerEvent = 'crash' | 'land' | 'land_big' | 'gate' | 'jump' | 'finish' | 'road' | 'gravel';
 
 /** Keeps a skier from being pushed into an obstacle again right after a crash (metres of extra clearance). */
 const CLEAR = 0.05;
@@ -38,6 +38,8 @@ export class RacerPhysics {
   crashLeft = 0;
   ghostLeft = 0;
   finished = false;
+  /** What the skis are on: a road or gravel (both brake), or snow (null; also in the air). */
+  surface: 'road' | 'gravel' | null = null;
   /** Hanging under the rescue helicopter: the physics waits, host/ski/Ski.ts moves the skier. */
   carried = false;
   /** Seconds since the start, at the finish line. */
@@ -57,6 +59,7 @@ export class RacerPhysics {
     this.speed = this.vy = this.airTime = this.steer = this.turnRate = this.crouch = this.crashLeft = this.ghostLeft = 0;
     this.air = this.tuck = this.finished = this.jumpHeld = this.carried = false;
     this.finishTime = null;
+    this.surface = null;
     this.gatesPassed = 0;
     this.groundVy = 0;
     this.lastGround = this.y;
@@ -170,6 +173,20 @@ export class RacerPhysics {
     this.jumpHeld = input.jump;
 
     if (this.ghostLeft <= 0) this.hitObstacles(course, events);
+
+    // Roads and gravel: riding onto a road costs a share of the speed at once, then both keep braking.
+    const on = this.air || this.finished ? null : course.surface(this.x, this.d);
+    if (on === 'road') {
+      if (this.surface !== 'road') {
+        this.speed = Math.max(p.road.minSpeed, this.speed * p.road.keep);
+        events.push('road');
+      }
+      this.speed = Math.max(p.road.minSpeed, this.speed - p.road.brake * dt);
+    } else if (on === 'gravel') {
+      if (this.surface !== 'gravel') events.push('gravel');
+      this.speed = Math.max(p.gravel.minSpeed, this.speed - p.gravel.brake * dt);
+    }
+    this.surface = on;
 
     for (const gate of course.gates) {
       if (beforeD < gate.d && this.d >= gate.d && Math.abs(this.x - gate.x) < gate.width / 2) {

@@ -5,7 +5,8 @@ import type { RacerInput, RacerPhysics } from './racer.ts';
 
 // A computer racer (SKI.md, phase S2b). Every reactionMs it looks ahead (a level-dependent part of a second of
 // travel), tries lines across the way it is on and picks the one that misses trees and rocks, going for gates a
-// little. Its steering wobbles a bit (more on easy), it tucks on straights and jumps kickers by chance, and at a
+// little. Its steering wobbles a bit (more on easy), it tucks on straights, jumps kickers and roads by chance,
+// steers round gravel, and at a
 // fork it takes the risky way with the level's chance. No knowledge the player lacks, except seeing round corners.
 
 export class CpuDriver {
@@ -39,6 +40,12 @@ export class CpuDriver {
       if (!this.jumpChoice.has(kicker.d)) this.jumpChoice.set(kicker.d, Math.random() < cfg.jump);
       jump = this.jumpChoice.get(kicker.d)! && r.d < kicker.d + c.course.kickerLength - 0.3;
     }
+    // Jump a road: crouch on the way to it, let go just before the asphalt (decided once per road).
+    const road = course.roads.find((k) => k.d + k.width > r.d && k.d - r.d < Math.max(6, r.speed * 0.75));
+    if (road) {
+      if (!this.jumpChoice.has(-road.d)) this.jumpChoice.set(-road.d, Math.random() < cfg.road);
+      if (this.jumpChoice.get(-road.d)! && road.d - r.d > r.speed * 0.12) jump = true;
+    }
     return { steer, tuck: this.tucking, jump, push: cfg.push };
   }
 
@@ -66,6 +73,12 @@ export class CpuDriver {
         if (o.d < r.d) continue;
         const k = Math.min(1, Math.max(0, (o.d - r.d) / reach));
         if (Math.abs(o.x - (r.x + (x - r.x) * k)) < o.radius + 1.2) score += 100;
+      }
+      // Gravel brakes: go round it.
+      for (const g of course.gravel) {
+        if (g.d < r.d || g.d > ahead + g.rd) continue;
+        const k = Math.min(1, Math.max(0, (g.d - r.d) / reach));
+        if (Math.abs(g.x - (r.x + (x - r.x) * k)) < g.rx + 0.8) score += 30;
       }
       if (score < bestScore) {
         bestScore = score;
