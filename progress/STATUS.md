@@ -936,6 +936,27 @@ body, round mitten hands, sturdier legs, chunky shoes).
   Pro / Crisp midday / tracks; back to the cube and Play again keeps the choices; Esc restores the zoom. Not judged:
   how it looks on the TV, frame rate with the blur on the MacBook Air.
 
+### Kayak (KAYAK.md, SPEC §16) — K1 built 2026-11-13, waiting for the user's test on two real phones
+- The user (2026-11-13): "make the new game kayak, the prompt is in the folder, get going" → brief `KAYAK.md`
+  (co-op tandem kayak, key word synchronisation, phases K1–K12, one at a time).
+- **K1 built** (stroke detection + fair timing; no river, no cube side): K in the lobby → server `kayak_mode` →
+  phones show the paddle screen (Ready sets "paddle level"), the TV shows two paddles + a timeline
+  (`host/kayak/StrokeLab.ts`). Detection `controller/kayak/stroke.ts`: roll angle = gyroscope added up, pulled
+  towards gravity; a stroke = roll faster than `minRollSpeed` that ends at least `dipDeg` below level; coming back to
+  level is not a stroke; same side again only after coming back under `rearmDeg`. Works whichever way round the
+  phone is held and tilted back/forward. Pairing `host/kayak/sync.ts`: nearest partner stroke within `pairWindowMs`
+  (350); same side within `windowMs` (120) = sync, else apart / opposite; alone after `pairWindowMs + syncWaitMs`.
+  Times are the phones' own (clock sync, `clockError` sent with each stroke; before the first sync the arrival time
+  is used). Log `logs/kayak-strokes.jsonl`: `kind: stroke` (with the motion trace) and `kind: pair`.
+- Checked: Node simulation of the detector (alternating, same side, phone turned either way, tilted ±, flipped
+  gravity sign, wobble and slow drift give nothing; stroke time within ~35 ms of the fastest moment), server
+  messages against a test server, the TV screen and the phone screen in Chrome with a fake socket and fake sensor
+  events. **NOT checked: real phones.** All detection numbers in `TUNING.kayak.stroke` are first guesses
+  (a gentle simulated stroke gives only ~14 % strength: `minSpeed` / `maxSpeed` probably need lowering).
+- If a phone gives the wrong side every time: `TUNING.kayak.stroke.sideSign = -1`.
+- Next: the user tests K1 with two phones → tune from the log → K2 (boat on calm water). Open questions for later
+  phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
+
 ### Next (the user's plan, said 2026-11-11 for the next session)
 - Step 2 of the plan above: mountain-to-mountain gaps, with the rescue helicopter for a skier who misses.
 
