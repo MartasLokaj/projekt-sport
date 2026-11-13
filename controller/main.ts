@@ -416,6 +416,11 @@ function connect(): void {
       case 'lobby_state':
         allPlayers = msg.players;
         otherPlayers = msg.players.filter((p) => p.id !== profile.playerId);
+        {
+          // Kayak seats go by join order, as on the big screen: 1st = front, 2nd = back.
+          const index = msg.players.findIndex((p) => p.id === profile.playerId);
+          kayak.setSeat(index === 0 || index === 1 ? index : null);
+        }
         if (!screens.join.hidden) freeColour();
         if (!screens.editor.hidden) editor.setTaken(otherPlayers.map((p) => p.colour));
         renderTurn();

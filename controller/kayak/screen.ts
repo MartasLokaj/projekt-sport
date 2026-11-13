@@ -16,6 +16,8 @@ export type KayakScreen = {
   setOpen: (open: boolean) => void;
   /** The player's sensitivity in percent (100 = normal). */
   setSensitivity: (percent: number) => void;
+  /** This player's seat: 0 = front (paddles on the left), 1 = back (on the right), null = no seat (3rd player on). */
+  setSeat: (seat: 0 | 1 | null) => void;
   onClockPong: (t: number, server: number) => void;
 };
 
@@ -53,6 +55,8 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
   let lastDrawn = 0;
   let lastSent = 0;
   let shownPractice = -1;
+  let seat: 0 | 1 | null = null;
+  const seatEl = document.getElementById('kayak-seat')!;
 
   // ---------- Clock sync ----------
   // offset = server clock − phone clock, from the answer that came back fastest (least Wi-Fi jitter).
@@ -134,11 +138,18 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
     shownPractice = left;
     inner.classList.toggle('ready', ready);
     button.textContent = ready ? 'Re-centre' : 'Ready';
+    // Each seat paddles on one side only: front on the left, back on the right.
+    const sideWord = seat === 1 ? 'RIGHT' : 'LEFT';
+    seatEl.textContent = seat === null ? 'No seat: the kayak is full' : `${seat === 0 ? 'FRONT' : 'BACK'} · paddle on the ${sideWord} only`;
+    inner.classList.toggle('seat-left', seat === 0);
+    inner.classList.toggle('seat-right', seat === 1);
     textEl.textContent = !ready
       ? 'Hold the phone in both hands in front of your chest, like the middle of a paddle. Blades level, then press Ready.'
       : left > 0
-        ? `Practice: ${left} more ${left === 1 ? 'stroke' : 'strokes'}. Reach forward, dip the blade, pull it back to your hip.`
-        : 'Paddle! Left, right, left, right. Watch the big screen.';
+        ? `Practice: ${left} more ${left === 1 ? 'stroke' : 'strokes'} on the ${sideWord.toLowerCase()}. Reach forward, dip, pull back to your hip.`
+        : seat === 0
+          ? 'Paddle together! Alone = the boat turns right.'
+          : 'Paddle together! Alone = the boat turns left.';
   }
 
   function sendPaddle(): void {
@@ -174,8 +185,9 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
       if (up && Math.abs(up[0]) > cfg.sideSure) side = up[0] > 0 ? 1 : -1;
       applyTurn();
       const wet = detector.inWater;
-      blades.left.classList.toggle('hit', wet === 'left');
-      blades.right.classList.toggle('hit', wet === 'right');
+      // Whichever end went in: this player's own side lights up.
+      blades.left.classList.toggle('hit', wet !== null);
+      blades.right.classList.toggle('hit', wet !== null);
       noteEl.textContent = detector.flat ? 'Hold the phone more upright, screen towards you.' : '';
     }
     if (!stroke) return;
@@ -185,8 +197,7 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
     sendPaddle();
     strokes++;
     if (stroke.kind === 'forward') buzz(20);
-    const arrow = stroke.side === 'left' ? '◀ LEFT' : 'RIGHT ▶';
-    lastEl.textContent = stroke.kind === 'forward' ? `${arrow} · #${strokes}` : `${arrow} · splash: pull it back!`;
+    lastEl.textContent = stroke.kind === 'forward' ? `Stroke #${strokes}` : 'Splash: pull it back!';
     if (detector.practiceLeft !== shownPractice) {
       if (detector.practiceLeft === 0) buzz([30, 40, 30]);
       render();
@@ -239,6 +250,11 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
         clearInterval(syncTimer);
         unlockLandscape();
       }
+    },
+    setSeat(next) {
+      if (next === seat) return;
+      seat = next;
+      render();
     },
     setSensitivity(percent) {
       detector.playerSensitivity = percent / 100;

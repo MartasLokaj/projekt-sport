@@ -262,6 +262,9 @@
         align-items: center; justify-content: center; transition: background 0.2s, color 0.2s, transform 0.2s;
       }
       #kayak-inner.ready .kayak-blade { display: flex; }
+      /* Only the player's own side is shown: front = left, back = right. */
+      #kayak-inner.seat-left #kayak-blade-right, #kayak-inner.seat-right #kayak-blade-left { visibility: hidden; }
+      #kayak-seat { font-size: 26px; font-weight: 900; color: #0c8599; }
       .kayak-blade.hit { background: #0c8599; color: #ffffff; transform: translateY(10px) scale(0.97); transition: none; }
       #kayak-last { font-size: 30px; font-weight: 900; color: var(--ink); min-height: 1.2em; }
       #kayak-ready { margin-top: 6px; padding: 16px 0; max-width: 360px; background: #0c8599; box-shadow: 0 8px 0 #095c69; }
@@ -405,6 +408,7 @@
         <div class="kayak-blade" id="kayak-blade-left">LEFT</div>
         <div id="kayak-middle">
           <h1>Kayak</h1>
+          <div id="kayak-seat"></div>
           <p id="kayak-text"></p>
           <div id="kayak-last"></div>
           <button class="big" id="kayak-ready" type="button">Ready</button>

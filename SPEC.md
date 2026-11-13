@@ -254,7 +254,8 @@ the player live. The point is **synchronisation**: catches on the same side at t
 straight and fast. "In sync" is judged by when each catch happened on the phone (clock sync), never by when the
 message arrived. Steering by real strokes (sweep, back stroke, rudder). Full brief and phases K1–K12: **KAYAK.md**.
 Start with K1 (real forward stroke + fair timing on real phones); it lives in its own files and must not change
-Minigolf, Badminton, Curling or Skiing.
+Minigolf, Badminton, Curling or Skiing. **One side each (user, 2026-11-13):** front paddles only left, back only
+right; both together = straight, one alone = turn.
 
 ## Ideas for later (user, 2026-11-02)
 - **Boxing, two phones against the CPU** (punch with the phone). Not now; after Curling.

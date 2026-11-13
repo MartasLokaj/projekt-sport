@@ -2,6 +2,8 @@ import type { KayakSide } from '../../shared/protocol.ts';
 import { TUNING } from '../../shared/tuning.ts';
 
 // Kayak: are the two paddlers in sync? (KAYAK.md, "Fair timing over Wi-Fi".)
+// Each paddler has a fixed side (front = left, back = right), so only the timing matters: both blades in the
+// water at the same moment = in sync (the boat goes straight); one paddler alone = the boat turns.
 // Strokes are compared by when they happened on each phone (`at`, already in the server's clock), never by
 // when their messages arrived. A stroke waits a short moment for the partner's stroke; the nearest one within
 // `pairWindowMs` makes a pair, otherwise the stroke counts alone. No browser or network code here, so it can be
@@ -19,8 +21,8 @@ export type SeatStroke = {
   at: number;
 };
 
-/** sync = same side, close together. apart = same side, too far apart. opposite = different sides. */
-export type PairVerdict = 'sync' | 'apart' | 'opposite';
+/** sync = catches close together. apart = both paddled, but too far apart. */
+export type PairVerdict = 'sync' | 'apart';
 
 export type StrokePair<T extends SeatStroke> = {
   front: T;
@@ -32,7 +34,7 @@ export type StrokePair<T extends SeatStroke> = {
 
 export function judgePair(front: SeatStroke, back: SeatStroke): { gap: number; verdict: PairVerdict } {
   const gap = back.at - front.at;
-  const verdict = front.side !== back.side ? 'opposite' : Math.abs(gap) <= TUNING.kayak.sync.windowMs ? 'sync' : 'apart';
+  const verdict = Math.abs(gap) <= TUNING.kayak.sync.windowMs ? 'sync' : 'apart';
   return { gap, verdict };
 }
 

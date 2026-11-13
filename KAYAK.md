@@ -14,6 +14,12 @@ is part of the fun. The key word from the user: **synchronisation**.
 what they would do in a real kayak, with the same arms, body and rhythm. It is not a tilt-to-steer control, not a
 steering wheel and not buttons. If you could not paddle a real kayak with the movement, it is wrong.
 
+**One side each (user, 2026-11-13, after the first phone test): the front paddler paddles only on the LEFT, the
+back paddler only on the RIGHT.** The phone does not judge sides any more. Both paddling at the same moment = the
+boat goes straight; one paddling alone (or harder) = the boat turns: front alone (left side) turns it right, back
+alone (right side) turns it left. So the two must keep talking about who paddles to steer, and stay in sync to go
+straight. The stroke recognition itself (catch, pull, exit, big strokes only) stays as it is.
+
 ## How a real kayak paddle works (what we copy)
 A kayak paddle is one long shaft held with both hands, shoulder-width apart, with a blade at each end. You paddle
 left, right, left, right: one blade goes into the water while the other is up in the air. A forward stroke has four
@@ -31,8 +37,9 @@ water on the same side at the same moment. The back paddler also steers.
 - The player holds the phone **in both hands in front of the chest, like the middle of the paddle shaft** (phone
   landscape, the long side = the shaft). Then they **paddle for real**: reach forward, dip the left end down, pull
   back with a body twist, lift, then the right end, and so on. Standing or sitting on a chair or the floor both work.
-- The phone follows the shaft: its **roll** shows which blade is down (left or right side), its **turn around the
-  vertical axis** shows the body twist (forward reach → pull back), its **acceleration** shows the force.
+- The phone follows the shaft: its **roll** shows that a blade is down, its **turn around the vertical axis** shows
+  the body twist (forward reach → pull back), its **acceleration** shows the force. Which end went in does not
+  matter: each seat has its own side (front = left, back = right), and the phone shows the player theirs.
 - The phone recognises the **parts of each stroke** (catch, pull, exit), not just "a fast move". From each stroke it
   gets: **side**, **catch time** (blade in the water), **length** (how far forward it reached and how far back it
   pulled), **power**, and **quality** (clean stroke vs a short splash).
@@ -53,18 +60,20 @@ water on the same side at the same moment. The back paddler also steers.
   stroke flash); everything else is on the TV.
 - Phone vibrates **when the partner's blade goes into the water** (a short tick), so each player feels the partner's
   rhythm. A stronger buzz on an in-sync pair, a rough buzz on a crash into a rock.
-- Mac keys for testing without phones: A / D = front paddler forward stroke left / right, J / L = back paddler
-  left / right, with Shift = sweep, with Ctrl = back stroke.
+- Mac keys for testing without phones: A = front paddler stroke, L = back paddler stroke, with Shift = sweep, with
+  Ctrl = back stroke.
 
 ## Boat physics (the heart of the game)
 Simple 2D boat on a flowing river (own code, no physics engine), all numbers in `TUNING.kayak`.
-- Every stroke pushes the boat by how **long and strong** it was and turns it a little away from that side.
+- Every stroke pushes the boat by how **long and strong** it was and turns it away from that paddler's side (front
+  stroke = turn right, back stroke = turn left).
 - **Front and back paddlers are different, like a real tandem kayak:** the front paddler gives more **speed** and
   sets the rhythm, the back paddler gives more **turning** (the back is the steering seat; rudder only there).
-- **In sync** = both blades go into the water on the **same side within a short time window** (start: ±120 ms).
-  Then the turns cancel out and the stroke counts extra → **straight and fast**.
-- **Out of sync** = catches far apart or on different sides: the boat wobbles, yaws and loses speed. Not a
-  punishment wall, just clearly slower.
+- **In sync** = both blades go into the water **within a short time window** (start: ±120 ms). Then the two turns
+  cancel out and the stroke counts extra → **straight and fast**.
+- **Out of sync** = catches far apart: the boat wobbles, yaws and loses speed. Not a punishment wall, just clearly
+  slower.
+- **Turning on purpose** = one paddler strokes alone (the other rests), or one strokes harder or longer.
 - **Good technique pays off:** long, clean strokes go further than short, splashy ones; a steady rhythm keeps the
   boat gliding between strokes.
 - **Sync streak:** in-sync strokes in a row fill a meter; full meter = a short **boost** (spray, speed lines).
@@ -110,14 +119,14 @@ getting their yes.
 The user (2026-11-13) liked every extra idea and asked for each to be its own phase. One phase at a time.
 
 - **K1 Real forward stroke + fair timing (highest risk, first).** No river yet. The TV shows each player's paddle
-  moving live with their phone, and a timeline: every stroke appears as a mark (side, length, power, quality),
-  in-sync pairs light up green with the gap in ms. Calibration + 4 practice strokes. Sync from the phones' own catch
+  moving live with their phone, and a timeline with a lane per seat: every stroke appears as a mark (length, power,
+  quality), in-sync pairs light up green with the gap in ms, a stroke alone shows which way the boat would turn. Calibration + 4 practice strokes. Sync from the phones' own catch
   times via clock sync, Wi-Fi delay in the readout, logs. Done when both players say: the paddle on the TV moves
-  like mine, every real stroke is counted, the side is never wrong, and "in sync" feels fair.
+  like mine, every real (big) stroke is counted, small movements are not, and "in sync" feels fair.
 - **K2 Boat on calm water.** Graybox lake with buoys: forward strokes move the boat, in sync goes straight and fast,
   out of sync wobbles and slows, long clean strokes go further. Both seats still equal.
-- **K3 Seat roles.** Front paddler gives more speed and sets the rhythm, back paddler turns more. The phone shows who
-  sits where; players can swap seats. Done when both feel their seat matters.
+- **K3 Seat roles.** Front paddler (left) gives more speed and sets the rhythm, back paddler (right) turns more.
+  The phone shows who sits where; players can swap seats. Done when both feel their seat matters.
 - **K4 Feel your partner.** The phone ticks when the partner's blade goes in, buzzes on an in-sync pair and on a
   crash. Done when the players can keep the rhythm without looking at the TV.
 - **K5 Sync streak + boost.** In-sync strokes in a row fill a meter; full = short boost (spray, speed lines, sound).

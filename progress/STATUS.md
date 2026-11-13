@@ -988,6 +988,12 @@ body, round mitten hands, sturdier legs, chunky shoes).
   must dip at least `bigDipDeg` (30°) and last `minStrokeMs` (200), otherwise it is ignored completely; a big dip
   pulled back less than `minLengthDeg` (30°) = splash; catch line 12–25°. The stroke trace now also has the "up"
   vector, so logged strokes can be replayed exactly. Checked in the Node simulation only; waiting for the next test.
+- **Design change (user, 2026-11-13): one side each.** "Front paddles only left, back only right; they must keep
+  agreeing who paddles to turn and stay in sync; keep the stroke system, it's top." KAYAK.md / SPEC updated. Built:
+  sync is timing only (`sync` / `apart`, no `opposite`; `host/kayak/sync.ts`); the side the phone sees is ignored
+  (still logged); a stroke with no partner = alone = turn (front ↱ right, back ↰ left, purple on the timeline, count
+  in the team line); TV lanes per seat; phone shows "FRONT · paddle on the LEFT only" / "BACK · … RIGHT only" (seat
+  by join order, same as the TV), only its own blade; Mac keys A = front, L = back. Waiting for the test.
 - Next: the user tests K1 with two phones → tune from the log → K2 (boat on calm water). Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

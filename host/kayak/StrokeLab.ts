@@ -4,11 +4,12 @@ import { TUNING } from '../../shared/tuning.ts';
 import { StrokeSync, type PairVerdict, type Seat, type SeatStroke } from './sync.ts';
 
 // Kayak stroke test on the big screen (KAYAK.md, phase K1): a test bench, not the game yet.
+// Each paddler has a fixed side: the front paddler paddles only on the left, the back paddler only on the right.
 // Left: each player's paddle, seen from behind the paddler, moving live with their phone (a blade under the wavy
-// line is in the water). Right: a timeline. Every stroke is a mark at the moment of its catch: above the line =
-// left, below = right, taller = more power, wider = longer, paler = lower quality; a small ring = a splash (dipped,
-// not pulled back). Two paddlers' catches close together are joined: green = in sync, with the gap in
-// milliseconds. The gap is measured between the phones' own catch times, so Wi-Fi delay does not matter; each
+// line is in the water). Right: a timeline with a lane per paddler. Every stroke is a mark at the moment of its
+// catch: taller = more power, wider = longer, paler = lower quality; a small ring = a splash (dipped, not pulled
+// back). Both catches close together are joined: green = in sync (the boat goes straight), with the gap in
+// milliseconds. A stroke with no partner = that paddler alone, so the boat turns (purple, with an arrow). The gap is measured between the phones' own catch times, so Wi-Fi delay does not matter; each
 // phone's delay is shown on its card to prove it.
 
 type StrokeMsg = KayakStroke & { playerId: string; receivedAt: number };
@@ -44,15 +45,19 @@ type Pose = {
 
 type Card = { root: HTMLElement; name: HTMLElement; last: HTMLElement; detail: HTMLElement; stats: HTMLElement };
 
-const SEAT_NAMES = ['Front paddler', 'Back paddler'] as const;
+const SEAT_NAMES = ['Front · left side', 'Back · right side'] as const;
+/** Each seat's fixed side: the front paddler paddles on the left, the back paddler on the right. */
+const SEAT_SIDE: readonly KayakSide[] = ['left', 'right'];
+/** A stroke on the left alone turns the boat right, and the other way round. */
+const TURN_TEXT = ['Front alone → turns right', 'Back alone → turns left'] as const;
+const TURN_ARROW = ['↱', '↰'] as const;
 const COLOURS: Record<MarkState, string> = {
   waiting: '#8aa4b8',
-  alone: '#8aa4b8',
+  alone: '#9c36b5',
   splash: '#8aa4b8',
   practice: '#4dabf7',
   sync: '#2f9e44',
   apart: '#f08c00',
-  opposite: '#e03131',
 };
 const RAD = Math.PI / 180;
 
@@ -86,6 +91,8 @@ export class StrokeLab {
   private poses: Pose[] = [newPose(), newPose()];
   private marks: Mark[] = [];
   private counts = [0, 0];
+  /** Strokes each paddler made alone (turns). */
+  private alone = [0, 0];
   /** Finished pairs (gap = back minus front) for the team's numbers. */
   private pairs: { gap: number; verdict: PairVerdict }[] = [];
   private verdictAt = 0;
@@ -99,12 +106,12 @@ export class StrokeLab {
     el('h1', '', head, 'Kayak · stroke test');
     const line = el('p', '', head, 'Room ');
     this.roomEl = el('b', '', line, '····');
-    line.append(' · hold the phone like the middle of a paddle, press Ready, paddle 4 practice strokes, then paddle together · Esc back');
+    line.append(' · front paddler paddles only on the LEFT, back paddler only on the RIGHT · press Ready, 4 practice strokes, then paddle together · Esc back');
     el(
       'p',
       '',
       head,
-      'Marks: above the line = left, below = right · taller = more power · wider = longer · ring = splash (not pulled back) · green = in sync. Mac keys: A D front, J L back.',
+      'Green = both at once (straight) · purple = one alone (turns) · taller = more power · wider = longer · ring = splash. Mac keys: A front, L back.',
     );
     this.verdictEl = el('div', 'kayak-verdict', this.root);
     this.canvas = document.createElement('canvas');
@@ -138,6 +145,7 @@ export class StrokeLab {
     this.marks = [];
     this.pairs = [];
     this.counts = [0, 0];
+    this.alone = [0, 0];
     this.poses = [newPose(), newPose()];
     this.sync.clear();
     this.verdictEl.textContent = '';
@@ -189,7 +197,8 @@ export class StrokeLab {
     const synced = msg.clockError !== null;
     const at = synced ? msg.catchAt : msg.receivedAt - msg.duration;
     const delay = synced ? Math.max(0, Math.round(msg.receivedAt - (msg.catchAt + msg.duration))) : null;
-    this.addStroke(seat as Seat, msg.side, msg.kind, msg.practice, msg.length, msg.power, msg.quality, at, delay, msg.clockError);
+    // The side the phone saw does not matter: each seat paddles on its own side.
+    this.addStroke(seat as Seat, msg.kind, msg.practice, msg.length, msg.power, msg.quality, at, delay, msg.clockError);
     this.cards[seat].detail.textContent =
       `in the water ${msg.duration} ms · pulled ${msg.lengthDeg}° · dipped ${msg.dip}° · ` +
       (delay === null ? 'clock not synced yet' : `arrived ${delay} ms after the blade came out · clock ±${msg.clockError} ms`) +
@@ -197,16 +206,15 @@ export class StrokeLab {
   }
 
   /** A forward stroke from the Mac keyboard (testing without phones). */
-  keyStroke(seat: Seat, side: KayakSide): void {
+  keyStroke(seat: Seat): void {
     const lab = TUNING.kayak.lab;
-    this.poses[seat].key = { side, start: performance.now() };
-    this.addStroke(seat, side, 'forward', false, lab.keyLength, lab.keyPower, lab.keyQuality, Date.now(), 0, 0);
+    this.poses[seat].key = { side: SEAT_SIDE[seat], start: performance.now() };
+    this.addStroke(seat, 'forward', false, lab.keyLength, lab.keyPower, lab.keyQuality, Date.now(), 0, 0);
     this.cards[seat].detail.textContent = 'From the Mac keyboard';
   }
 
   private addStroke(
     seat: Seat,
-    side: KayakSide,
     kind: KayakStrokeKind,
     practice: boolean,
     length: number,
@@ -217,17 +225,17 @@ export class StrokeLab {
     clockError: number | null,
   ): void {
     const state: MarkState = kind === 'splash' ? 'splash' : practice ? 'practice' : 'waiting';
+    const side = SEAT_SIDE[seat];
     const mark: Mark = { seat, side, strength: power, at, state, kind, length, quality, partner: null, gap: 0, delay, clockError };
     this.marks.push(mark);
     const card = this.cards[seat];
-    const arrow = side === 'left' ? '◀ LEFT' : 'RIGHT ▶';
     if (kind === 'splash') {
-      card.last.textContent = `${arrow} · splash: dipped, not pulled back`;
+      card.last.textContent = 'Splash: dipped, not pulled back';
       card.last.className = 'kayak-last splash';
       return;
     }
     this.counts[seat]++;
-    card.last.textContent = `${practice ? 'Practice · ' : ''}${arrow} · length ${Math.round(length)} % · power ${Math.round(power)} % · quality ${Math.round(quality)} %`;
+    card.last.textContent = `${practice ? 'Practice stroke' : 'Stroke'} · length ${Math.round(length)} % · power ${Math.round(power)} % · quality ${Math.round(quality)} %`;
     card.last.className = `kayak-last ${side}`;
     card.stats.textContent = `${this.counts[seat]} strokes`;
     if (practice) return;
@@ -247,8 +255,6 @@ export class StrokeLab {
       t: Math.round(front.at),
       front: this.seats[0]?.name ?? 'keyboard',
       back: this.seats[1]?.name ?? 'keyboard',
-      frontSide: front.side,
-      backSide: back.side,
       gap: Math.round(gap),
       verdict,
       lengths: [Math.round(front.length), Math.round(back.length)],
@@ -267,10 +273,18 @@ export class StrokeLab {
   private showVerdict(verdict: PairVerdict, gap: number): void {
     const ms = Math.abs(Math.round(gap));
     const first = this.nameOf(gap > 0 ? 0 : 1);
-    this.verdictEl.textContent =
-      verdict === 'sync' ? `IN SYNC! · ${ms} ms` : verdict === 'apart' ? `${ms} ms apart · ${first} was first` : 'Opposite sides';
+    this.verdictEl.textContent = verdict === 'sync' ? `IN SYNC! · ${ms} ms` : `${ms} ms apart · ${first} was first`;
     this.verdictEl.className = `kayak-verdict ${verdict} show`;
     this.verdictAt = performance.now();
+  }
+
+  /** A stroke whose partner did not come: that paddler alone, so the boat turns. */
+  private showTurn(seat: Seat): void {
+    this.alone[seat]++;
+    this.verdictEl.textContent = `${TURN_ARROW[seat]} ${TURN_TEXT[seat]}`;
+    this.verdictEl.className = 'kayak-verdict turn show';
+    this.verdictAt = performance.now();
+    this.renderTeam();
   }
 
   private renderSeats(): void {
@@ -278,7 +292,7 @@ export class StrokeLab {
       const player = this.seats[seat];
       card.name.textContent = player
         ? `${SEAT_NAMES[seat]} · ${player.name}${player.connected ? '' : ' (away)'}`
-        : `${SEAT_NAMES[seat]} · no phone (Mac keys ${seat === 0 ? 'A D' : 'J L'})`;
+        : `${SEAT_NAMES[seat]} · no phone (Mac key ${seat === 0 ? 'A' : 'L'})`;
       card.name.style.setProperty('--colour', player?.colour ?? '#b8c8da');
       card.root.classList.toggle('away', !player?.connected);
     });
@@ -287,10 +301,10 @@ export class StrokeLab {
   private renderTeam(): void {
     const recent = this.pairs.slice(-TUNING.kayak.lab.statsPairs);
     const inSync = recent.filter((p) => p.verdict === 'sync').length;
-    const sameSide = recent.filter((p) => p.verdict !== 'opposite');
-    let text = `${this.pairs.length} pairs · ${Math.round((inSync / recent.length) * 100)} % in sync (last ${recent.length})`;
-    if (sameSide.length >= 3) {
-      const mean = sameSide.reduce((sum, p) => sum + p.gap, 0) / sameSide.length;
+    let text = recent.length ? `${this.pairs.length} pairs · ${Math.round((inSync / recent.length) * 100)} % in sync (last ${recent.length})` : 'No pairs yet';
+    text += ` · turns: ${this.alone[0]} ↱ ${this.alone[1]} ↰`;
+    if (recent.length >= 3) {
+      const mean = recent.reduce((sum, p) => sum + p.gap, 0) / recent.length;
       const ms = Math.abs(Math.round(mean));
       text += ms < 10 ? ' · nobody is ahead on average' : ` · ${this.nameOf(mean > 0 ? 0 : 1)} catches ${ms} ms earlier on average`;
     }
@@ -305,7 +319,10 @@ export class StrokeLab {
     const frame = performance.now();
     const dt = Math.min(0.1, (frame - this.lastFrame) / 1000);
     this.lastFrame = frame;
-    for (const mark of this.sync.expire(now)) mark.state = 'alone';
+    for (const mark of this.sync.expire(now)) {
+      mark.state = 'alone';
+      this.showTurn(mark.seat);
+    }
     this.marks = this.marks.filter((m) => now - m.at < (lab.timelineSeconds + 1) * 1000);
     if (frame - this.verdictAt > lab.verdictMs) this.verdictEl.classList.remove('show');
 
@@ -346,7 +363,7 @@ export class StrokeLab {
     const laneH = h / 2;
     const x = (t: number): number => x1 - ((now - t) / (lab.timelineSeconds * 1000)) * (x1 - x0);
     const centre = (seat: number): number => laneH * (seat + 0.5);
-    const reach = laneH / 2 - 16;
+    const reach = (laneH / 2 - 16) * 0.92;
 
     c.textBaseline = 'middle';
     for (const seat of [0, 1]) {
@@ -365,8 +382,7 @@ export class StrokeLab {
       c.font = '800 16px ui-rounded, system-ui, sans-serif';
       c.fillStyle = 'rgba(31, 50, 71, 0.55)';
       c.textAlign = 'center';
-      c.fillText('L', x0 - 17, y - reach * 0.55);
-      c.fillText('R', x0 - 17, y + reach * 0.55);
+      c.fillText(seat === 0 ? 'L' : 'R', x0 - 17, y);
       this.drawPaddle(c, paddleW / 2 + 4, y - reach * 0.12, Math.min(paddleW * 0.44, reach * 1.5), seat, frame);
     }
 
@@ -394,7 +410,7 @@ export class StrokeLab {
       c.moveTo(Math.max(x0, xa), centre(0));
       c.lineTo(Math.max(x0, xb), centre(1));
       c.stroke();
-      const label = mark.state === 'opposite' ? '✕' : `${Math.abs(Math.round(mark.gap))} ms`;
+      const label = `${Math.abs(Math.round(mark.gap))} ms`;
       const lx = Math.max(x0 + 30, (xa + xb) / 2);
       c.font = '900 17px ui-rounded, system-ui, sans-serif';
       const tw = c.measureText(label).width + 16;
@@ -411,23 +427,27 @@ export class StrokeLab {
       const mx = x(mark.at);
       if (mx < x0) continue;
       const y = centre(mark.seat);
-      const up = mark.side === 'left';
       if (mark.kind === 'splash') {
         c.strokeStyle = COLOURS.splash;
         c.lineWidth = 3;
         c.beginPath();
-        c.arc(mx, y + (up ? -14 : 14), 7, 0, Math.PI * 2);
+        c.arc(mx, y, 7, 0, Math.PI * 2);
         c.stroke();
         continue;
       }
       const size = 22 + (mark.strength / 100) * (reach - 22);
       const width = 7 + (Math.min(130, mark.length) / 100) * 13;
       c.fillStyle = COLOURS[mark.state];
-      c.globalAlpha = (mark.state === 'alone' ? 0.6 : 1) * (0.45 + 0.55 * (mark.quality / 100));
+      c.globalAlpha = 0.45 + 0.55 * (mark.quality / 100);
       c.beginPath();
-      c.roundRect(mx - width / 2, up ? y - size : y, width, size, Math.min(8, width / 2));
+      c.roundRect(mx - width / 2, y - size / 2, width, size, Math.min(8, width / 2));
       c.fill();
       c.globalAlpha = 1;
+      if (mark.state === 'alone') {
+        c.font = '900 22px ui-rounded, system-ui, sans-serif';
+        c.fillStyle = COLOURS.alone;
+        c.fillText(TURN_ARROW[mark.seat], mx, y - size / 2 - 14);
+      }
     }
   }
 

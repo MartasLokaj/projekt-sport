@@ -754,12 +754,10 @@ window.addEventListener('keydown', (e) => {
   if (kayakOpen) {
     const key = e.key.toLowerCase();
     if (e.key === 'Escape' || key === 'k') send({ type: 'kayak_mode', on: false });
-    // Strokes without phones: A D = front paddler left / right, J L = back paddler.
+    // Strokes without phones: A = front paddler (left side), L = back paddler (right side).
     else if (e.repeat) return;
-    else if (key === 'a') kayakLab.keyStroke(0, 'left');
-    else if (key === 'd') kayakLab.keyStroke(0, 'right');
-    else if (key === 'j') kayakLab.keyStroke(1, 'left');
-    else if (key === 'l') kayakLab.keyStroke(1, 'right');
+    else if (key === 'a') kayakLab.keyStroke(0);
+    else if (key === 'l') kayakLab.keyStroke(1);
     return;
   }
   if (onTitle && !playing && !labOpen) {
