@@ -95,6 +95,28 @@ export type BadmintonSwing = {
 /** Hints from the big screen to one player's phone during badminton. */
 export type BadmintonCue = 'smash_chance' | 'super_smash' | 'perfect' | 'your_turn';
 
+/**
+ * Kayak (KAYAK.md): one paddle stroke, detected on the phone held like the shaft of a paddle.
+ * side: which end dipped. strength: 0..100 from how fast the phone turned. speed: that turn (degrees per second).
+ * dip: how far below level the end went (degrees). at: when the fastest moment happened, in the server's clock
+ * (milliseconds since 1970), so two phones can be compared without their Wi-Fi delays.
+ * clockError: how exactly this phone knows the server's clock (± milliseconds), or null before the first sync
+ * (then `at` is not usable and the arrival time is taken instead).
+ */
+export type KayakSide = 'left' | 'right';
+export type KayakStroke = {
+  side: KayakSide;
+  strength: number;
+  speed: number;
+  dip: number;
+  at: number;
+  clockError: number | null;
+  /** true when "up" came from the combined orientation sensor, false when from gravity only. */
+  fused: boolean;
+  /** Samples: [ms relative to the fastest moment, speed deg/s, roll speed towards the right, roll angle, turn x, y, z]. */
+  trace: number[][];
+};
+
 /** What happened to the ball after a stroke, reported by the host. */
 export type BallResult = 'rest' | 'holed' | 'out';
 
@@ -192,6 +214,11 @@ export type ClientMessage =
   | { type: 'ski_again' }
   /** From the host: tell one player's phone something about the race (it vibrates on Android; time in ms). */
   | { type: 'ski_cue'; playerId: string; cue: SkiCue; time?: number; place?: number }
+  /** From the host: open or close the Kayak stroke test (phones then show the paddle screen). */
+  | { type: 'kayak_mode'; on: boolean }
+  | ({ type: 'kayak_stroke' } & KayakStroke)
+  /** From the host: how two strokes were judged against each other (saved to logs/kayak-strokes.jsonl). */
+  | { type: 'kayak_log'; entry: Record<string, unknown> }
   /** From a phone: what time is it on the server? t = the phone's clock when sent. */
   | { type: 'clock_ping'; t: number }
   | ({ type: 'badminton_swing' } & BadmintonSwing)
@@ -244,6 +271,10 @@ export type ServerMessage =
   | { type: 'player_ski_again'; playerId: string }
   /** To one phone, from the host. */
   | { type: 'ski_cue'; cue: SkiCue; time?: number; place?: number }
+  /** To everyone: whether the Kayak stroke test is open. */
+  | { type: 'kayak_state'; on: boolean }
+  /** Forwarded to the host page. receivedAt = server clock when it arrived (to show the delay). */
+  | ({ type: 'player_kayak_stroke'; playerId: string; receivedAt: number } & KayakStroke)
   /** Answer to clock_ping: t = the phone's time it sent, server = the server's clock. */
   | { type: 'clock_pong'; t: number; server: number }
   /** Forwarded to the host page. receivedAt = server clock when it arrived (to show the delay). */

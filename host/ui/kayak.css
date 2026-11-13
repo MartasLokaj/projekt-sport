@@ -1,0 +1,26 @@
+/* Kayak stroke test on the big screen (phase K1, host/kayak/StrokeLab.ts). */
+
+#kayak-screen {
+  position: fixed; inset: 0; display: flex; flex-direction: column; gap: 1.4vh; padding: 3vh 2.5vw;
+  box-sizing: border-box; background: linear-gradient(#8fe0f0, #e9fbf4); color: var(--ink);
+}
+.kayak-head h1 { margin: 0; font-size: clamp(26px, 2.6vw, 42px); font-weight: 900; }
+.kayak-head p { margin: 4px 0 0; font-size: 18px; color: var(--soft); }
+.kayak-verdict {
+  height: 1.3em; font-size: clamp(30px, 4vw, 60px); font-weight: 900; text-align: center; opacity: 0;
+  transition: opacity 0.35s;
+}
+.kayak-verdict.show { opacity: 1; transition: none; }
+.kayak-verdict.sync { color: #2f9e44; }
+.kayak-verdict.apart { color: #e8590c; }
+.kayak-verdict.opposite { color: #e03131; }
+.kayak-timeline { flex: 1; width: 100%; min-height: 0; }
+.kayak-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.kayak-card { background: rgba(255, 255, 255, 0.92); border-radius: 24px; padding: 14px 20px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
+.kayak-card.away { opacity: 0.6; }
+.kayak-name { font-size: 24px; font-weight: 900; display: flex; align-items: center; gap: 10px; }
+.kayak-name::before { content: ''; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--colour, #ccc); }
+.kayak-card .kayak-last { font-size: 30px; font-weight: 900; margin-top: 4px; color: var(--soft); }
+.kayak-card .kayak-last.left, .kayak-card .kayak-last.right { color: #0c8599; }
+.kayak-detail { font-size: 16px; color: var(--soft); margin-top: 3px; min-height: 1.3em; }
+.kayak-team { font-size: 24px; font-weight: 800; text-align: center; min-height: 1.3em; }

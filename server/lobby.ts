@@ -10,6 +10,7 @@ import {
   SHIRT_COLOURS,
   SKIN_TONES,
   type BadmintonSwing,
+  type KayakStroke,
   type ClientMessage,
   type CourseId,
   type Handedness,
@@ -76,6 +77,10 @@ export class Lobby {
   private curling = false;
   /** Whether Skiing is open (phones then show the steering-wheel screen). */
   private ski = false;
+  /** Whether the Kayak stroke test is open (phones then show the paddle screen). */
+  private kayak = false;
+  /** Called for every kayak stroke and every judged pair, so the server can save them for tuning. */
+  onKayakLog: ((entry: object) => void) | null = null;
   /** When each player's steering was last saved to the log (server clock). */
   private skiLoggedAt = new Map<string, number>();
   /** Called with a steering sample now and then, so the server can save it for tuning. */
@@ -109,6 +114,7 @@ export class Lobby {
     this.lab = false;
     this.curling = false;
     this.ski = false;
+    this.kayak = false;
     this.room = room;
     this.setHostInfo(info);
     this.broadcastLobby();
@@ -116,6 +122,7 @@ export class Lobby {
     for (const ws of this.hosts) send(ws, { type: 'lab_state', on: false });
     for (const ws of this.hosts) send(ws, { type: 'curling_state', on: false });
     for (const ws of this.hosts) send(ws, { type: 'ski_state', on: false });
+    for (const ws of this.hosts) send(ws, { type: 'kayak_state', on: false });
   }
 
   handle(ws: WebSocket, msg: ClientMessage): void {
@@ -128,6 +135,7 @@ export class Lobby {
         send(ws, { type: 'lab_state', on: this.lab });
         send(ws, { type: 'curling_state', on: this.curling });
         send(ws, { type: 'ski_state', on: this.ski });
+        send(ws, { type: 'kayak_state', on: this.kayak });
         return;
       case 'rejoin':
         if (!this.checkRoom(ws, msg.room)) return;
@@ -199,7 +207,7 @@ export class Lobby {
       case 'start_game': {
         const fromLeader = this.seatOf(ws)?.id === this.leaderId();
         if (!this.hosts.has(ws) && !fromLeader) return;
-        if (!this.match.canStart || this.curling || this.ski) return;
+        if (!this.match.canStart || this.curling || this.ski || this.kayak) return;
         const players = [...this.seats.values()].filter((s) => s.socket).map((s) => s.id);
         if (players.length === 0) return;
         // The course chosen on the big screen; a start from the leader's phone (no course) plays the last one again.
@@ -228,17 +236,17 @@ export class Lobby {
         this.broadcastGame();
         return;
       case 'curling_mode':
-        if (!this.hosts.has(ws) || this.match.playing || this.lab || this.ski) return;
+        if (!this.hosts.has(ws) || this.match.playing || this.lab || this.ski || this.kayak) return;
         this.curling = msg.on === true;
         for (const socket of [...this.hosts, ...this.phones]) send(socket, { type: 'curling_state', on: this.curling });
         return;
       case 'lab_mode':
-        if (!this.hosts.has(ws) || this.match.playing || this.curling || this.ski) return;
+        if (!this.hosts.has(ws) || this.match.playing || this.curling || this.ski || this.kayak) return;
         this.lab = msg.on === true;
         for (const socket of [...this.hosts, ...this.phones]) send(socket, { type: 'lab_state', on: this.lab });
         return;
       case 'ski_mode':
-        if (!this.hosts.has(ws) || this.match.playing || this.lab || this.curling) return;
+        if (!this.hosts.has(ws) || this.match.playing || this.lab || this.curling || this.kayak) return;
         this.ski = msg.on === true;
         for (const socket of [...this.hosts, ...this.phones]) send(socket, { type: 'ski_state', on: this.ski });
         return;
@@ -269,6 +277,26 @@ export class Lobby {
         const time = Number.isFinite(msg.time) ? Math.round(clamp(msg.time!, 0, 3_600_000)) : undefined;
         const place = Number.isFinite(msg.place) ? Math.round(clamp(msg.place!, 1, 8)) : undefined;
         if (socket) send(socket, { type: 'ski_cue', cue: msg.cue, time, place });
+        return;
+      }
+      case 'kayak_mode':
+        if (!this.hosts.has(ws) || this.match.playing || this.lab || this.curling || this.ski) return;
+        this.kayak = msg.on === true;
+        for (const socket of [...this.hosts, ...this.phones]) send(socket, { type: 'kayak_state', on: this.kayak });
+        return;
+      case 'kayak_stroke': {
+        const seat = this.seatOf(ws);
+        const stroke = cleanKayakStroke(msg);
+        if (!seat || !stroke || !this.kayak) return;
+        const receivedAt = Date.now();
+        this.sendToHosts({ type: 'player_kayak_stroke', playerId: seat.id, receivedAt, ...stroke });
+        this.onKayakLog?.({ kind: 'stroke', player: seat.name, receivedAt, ...stroke });
+        return;
+      }
+      case 'kayak_log': {
+        if (!this.hosts.has(ws) || typeof msg.entry !== 'object' || msg.entry === null) return;
+        if (JSON.stringify(msg.entry).length > 2000) return;
+        this.onKayakLog?.({ kind: 'pair', ...msg.entry });
         return;
       }
       case 'clock_ping':
@@ -415,6 +443,7 @@ export class Lobby {
     send(ws, { type: 'lab_state', on: this.lab });
     send(ws, { type: 'curling_state', on: this.curling });
     send(ws, { type: 'ski_state', on: this.ski });
+    send(ws, { type: 'kayak_state', on: this.kayak });
     this.broadcastLobby();
     this.broadcastGame(); // the leader may have changed
   }
@@ -468,6 +497,25 @@ function cleanBadmintonSwing(msg: BadmintonSwing): BadmintonSwing | null {
     aim: clamp(msg.aim, -1, 1),
     tilt: clamp(msg.tilt, -90, 90),
     at: msg.at,
+    fused: msg.fused === true,
+    trace,
+  };
+}
+
+/** Checks the numbers a phone sent for a kayak stroke. */
+function cleanKayakStroke(msg: KayakStroke): KayakStroke | null {
+  if (![msg.strength, msg.speed, msg.dip, msg.at].every(Number.isFinite)) return null;
+  if (msg.side !== 'left' && msg.side !== 'right') return null;
+  const trace = Array.isArray(msg.trace)
+    ? msg.trace.slice(0, 200).filter((p) => Array.isArray(p) && p.length >= 3 && p.length <= 8 && p.every(Number.isFinite))
+    : [];
+  return {
+    side: msg.side,
+    strength: clamp(msg.strength, 0, 100),
+    speed: clamp(msg.speed, 0, 5000),
+    dip: clamp(msg.dip, -180, 180),
+    at: msg.at,
+    clockError: Number.isFinite(msg.clockError) ? clamp(msg.clockError as number, 0, 10_000) : null,
     fused: msg.fused === true,
     trace,
   };

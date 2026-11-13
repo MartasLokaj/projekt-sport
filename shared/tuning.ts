@@ -1439,6 +1439,78 @@ export const TUNING = {
     split: { on: true, narrowFovBoost: 14, divider: 4, shadows: true },
   },
 
+  // Kayak (KAYAK.md). Phase K1: reading paddle strokes from the phone and judging whether two phones stroke in sync.
+  kayak: {
+    /**
+     * Stroke detection on the phone (controller/kayak/stroke.ts). The phone is held sideways with both hands like
+     * the shaft of a paddle, screen towards the player. A stroke = one end dips down quickly.
+     * Speeds in degrees per second, angles in degrees, times in milliseconds.
+     */
+    stroke: {
+      /** A roll towards one side faster than this starts being watched as a possible stroke. */
+      triggerSpeed: 60,
+      /** The roll must reach at least this speed to count as a stroke (slower = just moving the phone). */
+      minRollSpeed: 90,
+      /** The dipped end must go at least this far below level (from the neutral position) to count. */
+      dipDeg: 12,
+      /** After a stroke, the same side counts again only once the phone came back to less than this dip. */
+      rearmDeg: 6,
+      /** The stroke is judged once the roll slowed below this share of its fastest moment (0..1)… */
+      releaseRatio: 0.6,
+      /** …or at the latest this long after it started. */
+      maxStrokeMs: 450,
+      /** After a stroke, nothing new is looked at for this long (the hands settling). */
+      cooldownMs: 120,
+      /** Turning speed of the whole phone for 0 % and 100 % strength, and the curve between them (1 = straight). */
+      minSpeed: 100,
+      maxSpeed: 520,
+      curveExponent: 1,
+      /**
+       * The roll angle comes from the gyroscope (quick) and is pulled towards what gravity says (steady) over this
+       * long. Shorter when the phone has the combined orientation sensor (it stays right during quick moves).
+       */
+      gravityBlendMs: 350,
+      gravityBlendFusedMs: 90,
+      /** Lying flatter than this (share of "up" along the phone's short edge) the stroke side cannot be read. */
+      minUpright: 0.3,
+      /** Ready accepts at most this much tilt as the neutral position (more = "hold the paddle level"). */
+      maxNeutralDeg: 25,
+      /** 1 or -1: swaps left and right, in case a phone reports its turning the other way round. */
+      sideSign: 1,
+      /** Graph and log: how much motion before the fastest moment is kept. */
+      traceBeforeMs: 500,
+      /** Clock sync with the server: how often the phone asks the time. */
+      clockSyncIntervalMs: 3000,
+      /** The roll meter on the phone shows this many degrees to each side. */
+      meterDeg: 45,
+      /** On Android, Ready also goes full screen and locks the page sideways; sideSure as in skiing. */
+      lockLandscape: true,
+      sideSure: 0.75,
+    },
+    /** Judging two paddlers' strokes against each other (host/kayak/sync.ts). All in milliseconds. */
+    sync: {
+      /** Same side and at most this far apart (by the phones' own stroke times) = in sync. */
+      windowMs: 120,
+      /** Strokes further apart than this are not a pair at all (each counts alone). */
+      pairWindowMs: 350,
+      /** How long the host waits for the partner's stroke to arrive over Wi-Fi before deciding "alone". */
+      syncWaitMs: 300,
+    },
+    /** The K1 test screen on the big screen (host/kayak/StrokeLab.ts). */
+    lab: {
+      /** How many seconds of strokes the timeline shows. */
+      timelineSeconds: 7,
+      /** The big verdict ("IN SYNC!") stays this long (milliseconds). */
+      verdictMs: 1100,
+      /** How long a paddle on the screen stays dipped after a stroke (milliseconds). */
+      paddleDipMs: 420,
+      /** The averages on the cards look at this many last pairs. */
+      statsPairs: 20,
+      /** Strength of a stroke made with the Mac keys (A D / J L). */
+      keyStrength: 60,
+    },
+  },
+
   // Swing Lab on the big screen: a shuttle drops to the hit line, the player swings when it gets there.
   badmintonLab: {
     /** Time from the shuttle appearing to reaching the hit line, and the pause before the next one (milliseconds). */

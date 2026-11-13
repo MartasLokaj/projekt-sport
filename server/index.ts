@@ -104,6 +104,14 @@ lobby.onSkiSteer = (entry) => {
     .catch((err) => console.error('Could not save the ski log:', err));
 };
 
+// Kayak: every paddle stroke (with its motion) and every judged pair of strokes, for tuning the detection and the sync window.
+const KAYAK_LOG = 'logs/kayak-strokes.jsonl';
+lobby.onKayakLog = (entry) => {
+  void mkdir('logs', { recursive: true })
+    .then(() => appendFile(KAYAK_LOG, JSON.stringify(entry) + '\n'))
+    .catch((err) => console.error('Could not save the kayak log:', err));
+};
+
 // WebSocket hub. Vite has its own WebSocket for reloading, so only take ours.
 const wss = new WebSocketServer({ noServer: true });
 

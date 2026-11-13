@@ -8,6 +8,7 @@ import { Badminton } from './badminton/Badminton.ts';
 import { Curling } from './curling/Curling.ts';
 import { Ski } from './ski/Ski.ts';
 import { Lab } from './lab/Lab.ts';
+import { StrokeLab } from './kayak/StrokeLab.ts';
 import { Flash } from './ui/transition.ts';
 import { sound, type MusicName } from './audio/sound.ts';
 import { Podium, type PodiumShow } from './results/Podium.ts';
@@ -465,7 +466,29 @@ setup.onStart = (values) => {
   }
 };
 
+// Kayak (KAYAK.md, phase K1): K in the lobby opens the stroke test (two paddles and a timeline). Phones become
+// paddles (the server's kayak mode); Esc or K goes back to the cube. No cube side yet (that is phase K12).
+const kayakLab = new StrokeLab();
+kayakLab.onPair = (entry) => send({ type: 'kayak_log', entry });
+let kayakOpen = false;
+
+function showKayak(on: boolean): void {
+  if (on === kayakOpen) return;
+  kayakOpen = on;
+  if (on) {
+    lobbyScreen.hidden = true;
+    hub?.stop();
+    kayakLab.setPlayers(players);
+    kayakLab.start();
+  } else {
+    kayakLab.stop();
+    lobbyScreen.hidden = false;
+    hub?.start();
+  }
+}
+
 function showHostInfo(msg: Extract<ServerMessage, { type: 'host_info' }>): void {
+  kayakLab.setRoom(msg.room);
   lobbyUi.setRoom(msg.room, msg.qrDataUrl, msg.joinUrl);
   document.getElementById('lab-room')!.textContent = msg.room;
 }
@@ -526,6 +549,7 @@ function connect(): void {
       game?.setPlayers(players);
       lab.setPlayers(players);
       ski?.setPlayers(players);
+      kayakLab.setPlayers(players);
       if (!badmintonScreen.hidden) badminton?.setPlayers(badmintonPlayers());
       labEmpty.hidden = players.length > 0;
     } else if (msg.type === 'game_state') void onGameState(msg);
@@ -544,6 +568,10 @@ function connect(): void {
     } else if (msg.type === 'lab_state') showLab(msg.on);
     else if (msg.type === 'curling_state') showCurling(msg.on);
     else if (msg.type === 'ski_state') showSki(msg.on);
+    else if (msg.type === 'kayak_state') showKayak(msg.on);
+    else if (msg.type === 'player_kayak_stroke') {
+      if (kayakOpen) kayakLab.onStroke(msg);
+    }
     else if (msg.type === 'player_ski_steer') {
       if (skiOpen) ski?.onPhoneSteer(msg.playerId, msg.steer, msg.roll, msg.ready, msg.tuck, msg.jump);
     } else if (msg.type === 'player_ski_again') {
@@ -720,6 +748,17 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') send({ type: 'ski_mode', on: false });
     return;
   }
+  if (kayakOpen) {
+    const key = e.key.toLowerCase();
+    if (e.key === 'Escape' || key === 'k') send({ type: 'kayak_mode', on: false });
+    // Strokes without phones: A D = front paddler left / right, J L = back paddler.
+    else if (e.repeat) return;
+    else if (key === 'a') kayakLab.keyStroke(0, 'left');
+    else if (key === 'd') kayakLab.keyStroke(0, 'right');
+    else if (key === 'j') kayakLab.keyStroke(1, 'left');
+    else if (key === 'l') kayakLab.keyStroke(1, 'right');
+    return;
+  }
   if (onTitle && !playing && !labOpen) {
     if (!howTo.hidden) {
       if (e.key === 'Escape' || e.key === 'Enter') showHowTo(false);
@@ -738,6 +777,10 @@ window.addEventListener('keydown', (e) => {
     if (lobbyUi.handleLevelKey(e)) return;
     if (e.key === 'l' || e.key === 'L') {
       openBadminton('lab');
+      return;
+    }
+    if (e.key === 'k' || e.key === 'K') {
+      send({ type: 'kayak_mode', on: true });
       return;
     }
     if (e.key === 'ArrowLeft') hub?.cycle(-1);
@@ -769,7 +812,7 @@ void Hub.create(document.getElementById('hub-canvas')!).then((created) => {
   hub.showcase = onTitle;
   hub.setPlayers(players);
   lobbyUi.showGame(hub.selected);
-  if (!playing && !labOpen) hub.start();
+  if (!playing && !labOpen && !kayakOpen) hub.start();
   if (import.meta.env.DEV) Object.assign(window, { hub }); // for debugging in the browser console
 });
 connect();

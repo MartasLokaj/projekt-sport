@@ -244,5 +244,14 @@ effects (ski tracks, spray, speed lines). One shared camera, no split screen. Fu
 Start with S1 (tilt steering prototype on real phones) when the user asks for it; it lives in its own files and must
 not change Minigolf, Badminton or Curling.
 
+## 16. Kayak — DRAFT, requested by the user 2026-11-13
+
+Co-op game for two: both sit in **one tandem kayak** and paddle down a river; each phone is held sideways like the
+shaft of a paddle and a stroke = dipping one end. The point is **synchronisation**: strokes on the same side at the
+same moment make the boat go straight and fast. "In sync" is judged by when each stroke happened on the phone (clock
+sync), never by when the message arrived. Full brief and phases K1–K12: **KAYAK.md**. Start with K1 (stroke
+detection + fair timing on real phones); it lives in its own files and must not change Minigolf, Badminton, Curling
+or Skiing.
+
 ## Ideas for later (user, 2026-11-02)
 - **Boxing, two phones against the CPU** (punch with the phone). Not now; after Curling.
