@@ -335,6 +335,29 @@
       </section>
       <div id="pick-hint" class="cw-panel"><span class="cw-key">←</span><span class="cw-key">→</span> or click a side to choose a game</div>
 
+      <section id="setup" aria-labelledby="setup-title" hidden>
+        <header class="setup-head">
+          <span class="cw-label">Get ready</span>
+          <h2 id="setup-title"></h2>
+        </header>
+        <div class="setup-columns">
+          <div id="setup-left" class="cw-panel setup-panel"></div>
+          <div id="setup-middle" class="cw-panel setup-panel"></div>
+        </div>
+        <div class="cw-panel setup-bottom">
+          <div class="setup-players-head">
+            <span class="cw-label">Players</span>
+            <p id="setup-note"></p>
+          </div>
+          <div id="setup-players"></div>
+          <div class="setup-buttons">
+            <button id="setup-back" class="cw-btn cw-btn--ghost" type="button">Back<kbd>Esc</kbd></button>
+            <button id="setup-start" class="cw-btn cw-btn--play" type="button">Start<kbd>Enter</kbd></button>
+          </div>
+        </div>
+        <p class="setup-keys"><span class="cw-key">↑</span><span class="cw-key">↓</span> choose a setting · <span class="cw-key">←</span><span class="cw-key">→</span> change it</p>
+      </section>
+
       <div id="hub-keys">
         <span>Drag to spin</span>
         <span>Scroll to zoom</span>

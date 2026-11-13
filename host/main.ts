@@ -2,7 +2,8 @@ import { WS_PATH, type ClientMessage, type GameState, type PlayerInfo, type Serv
 import { TUNING } from '../shared/tuning.ts';
 import { Game } from './game/Game.ts';
 import { Hub } from './hub/Hub.ts';
-import { LobbyUi } from './hub/lobbyUi.ts';
+import { LobbyUi, type CpuLevel } from './hub/lobbyUi.ts';
+import { SetupUi, type SetupInfo } from './hub/setupUi.ts';
 import { Badminton } from './badminton/Badminton.ts';
 import { Curling } from './curling/Curling.ts';
 import { Ski } from './ski/Ski.ts';
@@ -331,6 +332,7 @@ function showSki(on: boolean): void {
   if (on === skiOpen) return;
   skiOpen = on;
   if (on) {
+    if (setup.open) closeSetup();
     enterGame('ski', () => {
       lobbyScreen.hidden = true;
       skiScreen.hidden = false;
@@ -347,6 +349,8 @@ function showSki(on: boolean): void {
         if (!skiScreen.hidden && !podium.visible) showPodium(ski!.podium(), () => ski?.stop());
       };
       if (import.meta.env.DEV) Object.assign(window, { ski }); // for debugging in the browser console
+      ski.setLook(skiChoice.light);
+      ski.setTracks(skiChoice.tracks);
       ski.start(skiPlayers(), lobbyUi.cpuLevel);
       ski.swoopIn();
     });
@@ -357,6 +361,109 @@ function showSki(on: boolean): void {
     });
   }
 }
+
+// The setup screen between the cube and a game: Play on the card opens it (the cube zooms in and blurs behind),
+// Start goes into the game, Back returns to the card. For now only Skiing has one (the other games start
+// straight from their card as before).
+const setup = new SetupUi();
+document.getElementById('setup')!.style.setProperty('--setup-blur', `${TUNING.setup.blurPx}px`);
+type SkiLight = keyof typeof TUNING.ski.look.presets;
+/** The skiing choices, kept while the page is open (the next setup screen starts from them). */
+const skiChoice: { run: string; light: SkiLight; tracks: boolean } = {
+  run: 'red',
+  light: TUNING.ski.look.preset,
+  tracks: (() => {
+    try {
+      return localStorage.getItem('cubeworld.ski.tracks') !== '0';
+    } catch {
+      return true; // storage blocked: tracks on
+    }
+  })(),
+};
+
+function skiSetup(): SetupInfo {
+  return {
+    game: 'ski',
+    title: 'Skiing',
+    accent: '#7fb4ff',
+    seats: 4,
+    note: 'Hold the phone sideways like a steering wheel. Each phone presses Ready on the mountain.',
+    rows: [
+      {
+        id: 'run',
+        label: 'Ski run',
+        column: 'left',
+        value: skiChoice.run,
+        options: [
+          { id: 'blue', label: 'Blue run', detail: 'Short and gentle', locked: true },
+          { id: 'red', label: 'Red run', detail: 'Bends, forks, roads, kickers' },
+          { id: 'black', label: 'Black run', detail: 'Steep, jumps over gaps', locked: true },
+        ],
+      },
+      {
+        id: 'level',
+        label: 'Computer racers',
+        column: 'left',
+        value: lobbyUi.cpuLevel,
+        options: [
+          { id: 'easy', label: 'Easy', detail: 'Takes it slowly' },
+          { id: 'normal', label: 'Normal', detail: 'A fair race' },
+          { id: 'pro', label: 'Pro', detail: 'Hardly makes mistakes' },
+        ],
+      },
+      {
+        id: 'light',
+        label: 'Time of day',
+        column: 'middle',
+        value: skiChoice.light,
+        options: (Object.keys(TUNING.ski.look.presets) as SkiLight[]).map((id) => ({
+          id,
+          label: TUNING.ski.look.presets[id].label.replace(/^[A-Z] · /, ''),
+        })),
+      },
+      {
+        id: 'tracks',
+        label: 'Ski tracks in the snow',
+        column: 'middle',
+        value: skiChoice.tracks ? 'on' : 'off',
+        options: [
+          { id: 'on', label: 'On' },
+          { id: 'off', label: 'Off', detail: 'A little smoother on a slow Mac' },
+        ],
+      },
+    ],
+  };
+}
+
+function openSetup(info: SetupInfo): void {
+  setup.show(info, players);
+  lobbyScreen.classList.add('in-setup');
+  hub?.focus(true);
+  sound.play('ui-select');
+}
+
+function closeSetup(): void {
+  setup.hide();
+  lobbyScreen.classList.remove('in-setup');
+  hub?.focus(false);
+}
+
+setup.onChange = () => sound.play('ui-click');
+setup.onBack = () => {
+  sound.play('ui-back');
+  closeSetup();
+};
+setup.onStart = (values) => {
+  const game = setup.game;
+  closeSetup();
+  if (game === 'ski') {
+    skiChoice.run = values.run;
+    skiChoice.light = values.light as SkiLight;
+    skiChoice.tracks = values.tracks === 'on';
+    lobbyUi.setCpuLevel(values.level as CpuLevel);
+    send({ type: 'ski_mode', on: true });
+  }
+};
 
 function showHostInfo(msg: Extract<ServerMessage, { type: 'host_info' }>): void {
   lobbyUi.setRoom(msg.room, msg.qrDataUrl, msg.joinUrl);
@@ -382,7 +489,7 @@ function startSelected(): void {
     return;
   }
   if (hub?.selected?.id === 'ski') {
-    send({ type: 'ski_mode', on: true });
+    openSetup(skiSetup());
     return;
   }
   send({ type: 'start_game', firstHole: firstHoleForTesting(), course: lobbyUi.course });
@@ -415,6 +522,7 @@ function connect(): void {
       players = msg.players;
       hub?.setPlayers(players);
       lobbyUi.setPlayers(players);
+      setup.setPlayers(players);
       game?.setPlayers(players);
       lab.setPlayers(players);
       ski?.setPlayers(players);
@@ -591,6 +699,10 @@ window.addEventListener('keydown', (e) => {
   if (transitioning) return; // keys wait while the camera dives in or pulls out
   if (e.key === 'm' || e.key === 'M') {
     muteBadge.hidden = !sound.toggleMute();
+    return;
+  }
+  if (setup.open) {
+    setup.handleKey(e);
     return;
   }
   if (lobbyUi.kickOpen) {

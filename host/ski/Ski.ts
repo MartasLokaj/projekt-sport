@@ -228,6 +228,21 @@ export class Ski {
     this.setLook(this.lookName);
   }
 
+  /** Ski tracks in the snow on or off (the setup screen; T on the Mac switches it too). Remembered on this Mac. */
+  setTracks(on: boolean): void {
+    this.showTracks = on;
+    writeFlag('cubeworld.ski.tracks', on);
+    for (const entry of this.entries) entry.track.mesh.visible = on;
+  }
+
+  get tracksOn(): boolean {
+    return this.showTracks;
+  }
+
+  get look(): keyof typeof TUNING.ski.look.presets {
+    return this.lookName;
+  }
+
   /** Switches the lighting preset (TUNING.ski.look.presets; L on the Mac cycles them). */
   setLook(name: keyof typeof TUNING.ski.look.presets): void {
     const look = TUNING.ski.look.presets[name];

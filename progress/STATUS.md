@@ -1,6 +1,6 @@
 # Project status — read this first in a new chat
 
-Last updated: 2026-11-10. Read `CLAUDE.md` and `SPEC.md` too (SPEC is the source of truth; this file is the
+Last updated: 2026-11-13. Read `CLAUDE.md` and `SPEC.md` too (SPEC is the source of truth; this file is the
 running log of where we are, what the user decided, and what comes next).
 Short overview for the user (in Czech: % done, what is missing, optimisation ideas): `progress/OVERVIEW.md` — keep it
 up to date too.
@@ -918,6 +918,23 @@ body, round mitten hands, sturdier legs, chunky shoes).
 - Checked: Node simulation (no jump 21 → 17 m/s after a road, a well-timed jump loses nothing; a full gravel
   patch about −25 %; CPU road hits per run: easy 1.85, normal 0.65, pro 0.05 of 3) and one Chrome screenshot of
   the road and the signs. NOT seen: gravel on screen, whether the jump timing feels fair on a real phone.
+
+### Setup screen between the cube and a game — step P1 built 2026-11-13, waiting for the user's look
+- The user's idea (like the console party sports): each game card only has Play; Play opens a setup screen where
+  the cube zooms in a little and blurs; left = where to play + difficulty, middle = other settings, bottom = the
+  players (handedness etc.). Agreed steps: **P1** Skiing only (built), **P2** move Badminton/Minigolf card options
+  (CPU level, match length, 3/9 holes) into it, **P3** per-player settings changed from the phone (handedness,
+  sensitivity; needs a new protocol message) and the leading phone driving the screen, **P4** Curling and others.
+- P1: `host/hub/setupUi.ts` (`SetupUi`: a game describes its rows as `SetupInfo`, the screen draws them; ↑ ↓ row,
+  ← → change, Enter Start, Esc Back, clicks too; locked options = "Coming soon"), markup `#setup` in
+  `host/index.html`, styles at the end of `host/ui/lobby.css`, `Hub.focus(on)` (zoom), tuning `TUNING.setup`
+  (`zoomIn`, `blurPx`), wiring in `host/main.ts` (`skiSetup()`, `skiChoice`, `openSetup/closeSetup`). Skiing rows:
+  Ski run (Blue/Black locked until step 3 of the harder-runs plan; Red), Computer racers (Easy/Normal/Pro, the same
+  `lobbyUi.cpuLevel`), Time of day (`TUNING.ski.look.presets`), Ski tracks on/off (`Ski.setTracks`). Players: the
+  phones in join order with Left/Right-handed, Computer fills the rest of 4. Choices remembered while the page is open.
+- Checked in the browser (plain-http Vite + fake socket): screen, blur, keys, Start sends `ski_mode` and the race gets
+  Pro / Crisp midday / tracks; back to the cube and Play again keeps the choices; Esc restores the zoom. Not judged:
+  how it looks on the TV, frame rate with the blur on the MacBook Air.
 
 ### Next (the user's plan, said 2026-11-11 for the next session)
 - Step 2 of the plan above: mountain-to-mountain gaps, with the rescue helicopter for a skier who misses.

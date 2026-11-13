@@ -610,6 +610,14 @@ export const TUNING = {
     pullOutSeconds: 1.1,
   },
 
+  /** The setup screen between the cube and a game (host/hub/setupUi.ts). */
+  setup: {
+    /** The camera moves this share of its distance closer to the cube (0 = not at all, 0.3 = 30 % closer). */
+    zoomIn: 0.22,
+    /** How blurred the cube is behind the setup panels (pixels). */
+    blurPx: 10,
+  },
+
   badmintonSwing: {
     /** Turns faster than this are looked at (and logged); slower ones are just moving around. */
     triggerSpeed: 350,

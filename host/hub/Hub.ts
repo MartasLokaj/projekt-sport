@@ -284,6 +284,19 @@ export class Hub {
     this.dive = { t: 0, seconds: TUNING.transition.pullOutSeconds, out: true, done: () => {} };
   }
 
+  /** The setup screen: the camera glides a little closer to the cube (TUNING.setup.zoomIn), and back. */
+  focus(on: boolean): void {
+    if (on === this.focused) return;
+    this.focused = on;
+    const c = TUNING.hub;
+    if (on) {
+      this.zoomBefore = this.targetDistance;
+      this.targetDistance = THREE.MathUtils.clamp(this.targetDistance * (1 - TUNING.setup.zoomIn), c.zoomMin, c.zoomMax);
+    } else this.targetDistance = this.zoomBefore;
+  }
+  private focused = false;
+  private zoomBefore: number = TUNING.hub.cameraDistance;
+
   /** The arrows: choose the next or previous game going round the list. */
   cycle(steps: number): void {
     const from = this.chosen < 0 ? (steps > 0 ? -1 : 0) : this.chosen;
