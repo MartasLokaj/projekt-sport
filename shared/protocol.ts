@@ -96,26 +96,42 @@ export type BadmintonSwing = {
 export type BadmintonCue = 'smash_chance' | 'super_smash' | 'perfect' | 'your_turn';
 
 /**
- * Kayak (KAYAK.md): one paddle stroke, detected on the phone held like the shaft of a paddle.
- * side: which end dipped. strength: 0..100 from how fast the phone turned. speed: that turn (degrees per second).
- * dip: how far below level the end went (degrees). at: when the fastest moment happened, in the server's clock
- * (milliseconds since 1970), so two phones can be compared without their Wi-Fi delays.
+ * Kayak (KAYAK.md): one paddle stroke, recognised on the phone held like the middle of a paddle shaft.
+ * kind: forward = the blade went in and was pulled back; splash = it was only dipped (not a real stroke).
+ * side: which blade. catchAt: when the blade went into the water, in the server's clock (milliseconds since
+ * 1970), so two phones can be compared without their Wi-Fi delays. duration: how long it was in the water (ms).
+ * length: how far it was pulled back, in percent of this player's usual stroke (lengthDeg: degrees of shaft twist).
+ * dip: deepest dip of that end (degrees). power, quality: 0..100. practice: one of the first strokes after Ready,
+ * from which the phone learns the player's stroke size (not judged).
  * clockError: how exactly this phone knows the server's clock (± milliseconds), or null before the first sync
- * (then `at` is not usable and the arrival time is taken instead).
+ * (then catchAt is not usable and the arrival time is taken instead).
  */
 export type KayakSide = 'left' | 'right';
+export type KayakStrokeKind = 'forward' | 'splash';
 export type KayakStroke = {
+  kind: KayakStrokeKind;
   side: KayakSide;
-  strength: number;
-  speed: number;
+  catchAt: number;
+  duration: number;
+  length: number;
+  lengthDeg: number;
   dip: number;
-  at: number;
+  power: number;
+  quality: number;
+  practice: boolean;
   clockError: number | null;
   /** true when "up" came from the combined orientation sensor, false when from gravity only. */
   fused: boolean;
-  /** Samples: [ms relative to the fastest moment, speed deg/s, roll speed towards the right, roll angle, turn x, y, z]. */
+  /** Samples: [ms from the catch, roll, twist, roll speed, twist speed, push m/s², turn x, y, z]. */
   trace: number[][];
 };
+
+/**
+ * Kayak: where the paddle shaft is right now, sent about 30 times a second so the paddle on the big screen moves
+ * with the phone. roll: degrees, + = right end down. twist: degrees around the vertical axis, + = left end forward.
+ * ready: the player pressed Ready. practiceLeft: practice strokes still to do.
+ */
+export type KayakPaddle = { roll: number; twist: number; ready: boolean; practiceLeft: number };
 
 /** What happened to the ball after a stroke, reported by the host. */
 export type BallResult = 'rest' | 'holed' | 'out';
@@ -217,6 +233,7 @@ export type ClientMessage =
   /** From the host: open or close the Kayak stroke test (phones then show the paddle screen). */
   | { type: 'kayak_mode'; on: boolean }
   | ({ type: 'kayak_stroke' } & KayakStroke)
+  | ({ type: 'kayak_paddle' } & KayakPaddle)
   /** From the host: how two strokes were judged against each other (saved to logs/kayak-strokes.jsonl). */
   | { type: 'kayak_log'; entry: Record<string, unknown> }
   /** From a phone: what time is it on the server? t = the phone's clock when sent. */
@@ -275,6 +292,8 @@ export type ServerMessage =
   | { type: 'kayak_state'; on: boolean }
   /** Forwarded to the host page. receivedAt = server clock when it arrived (to show the delay). */
   | ({ type: 'player_kayak_stroke'; playerId: string; receivedAt: number } & KayakStroke)
+  /** Forwarded to the host page. */
+  | ({ type: 'player_kayak_paddle'; playerId: string } & KayakPaddle)
   /** Answer to clock_ping: t = the phone's time it sent, server = the server's clock. */
   | { type: 'clock_pong'; t: number; server: number }
   /** Forwarded to the host page. receivedAt = server clock when it arrived (to show the delay). */

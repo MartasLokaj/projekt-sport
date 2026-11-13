@@ -20,7 +20,8 @@
 .kayak-card.away { opacity: 0.6; }
 .kayak-name { font-size: 24px; font-weight: 900; display: flex; align-items: center; gap: 10px; }
 .kayak-name::before { content: ''; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--colour, #ccc); }
-.kayak-card .kayak-last { font-size: 30px; font-weight: 900; margin-top: 4px; color: var(--soft); }
+.kayak-card .kayak-last { font-size: 24px; font-weight: 900; margin-top: 4px; color: var(--soft); }
 .kayak-card .kayak-last.left, .kayak-card .kayak-last.right { color: #0c8599; }
 .kayak-detail { font-size: 16px; color: var(--soft); margin-top: 3px; min-height: 1.3em; }
 .kayak-team { font-size: 24px; font-weight: 800; text-align: center; min-height: 1.3em; }
+.kayak-card .kayak-last.splash { color: #868e96; }

@@ -572,6 +572,9 @@ function connect(): void {
     else if (msg.type === 'player_kayak_stroke') {
       if (kayakOpen) kayakLab.onStroke(msg);
     }
+    else if (msg.type === 'player_kayak_paddle') {
+      if (kayakOpen) kayakLab.onPaddle(msg);
+    }
     else if (msg.type === 'player_ski_steer') {
       if (skiOpen) ski?.onPhoneSteer(msg.playerId, msg.steer, msg.roll, msg.ready, msg.tuck, msg.jump);
     } else if (msg.type === 'player_ski_again') {

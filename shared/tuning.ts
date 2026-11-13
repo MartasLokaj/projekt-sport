@@ -1439,31 +1439,55 @@ export const TUNING = {
     split: { on: true, narrowFovBoost: 14, divider: 4, shadows: true },
   },
 
-  // Kayak (KAYAK.md). Phase K1: reading paddle strokes from the phone and judging whether two phones stroke in sync.
+  // Kayak (KAYAK.md). Phase K1: recognising real paddle strokes on the phone and judging whether two paddlers are in sync.
   kayak: {
     /**
-     * Stroke detection on the phone (controller/kayak/stroke.ts). The phone is held sideways with both hands like
-     * the shaft of a paddle, screen towards the player. A stroke = one end dips down quickly.
-     * Speeds in degrees per second, angles in degrees, times in milliseconds.
+     * Stroke recognition on the phone (controller/kayak/stroke.ts). The phone is the middle of the paddle shaft:
+     * held sideways in both hands, screen towards the player. Angles in degrees, speeds in degrees per second,
+     * times in milliseconds. "Dip" = how far an end of the shaft is below level; "twist" = the shaft's turn around
+     * the vertical axis (reach forward, pull back).
      */
     stroke: {
-      /** A roll towards one side faster than this starts being watched as a possible stroke. */
-      triggerSpeed: 60,
-      /** The roll must reach at least this speed to count as a stroke (slower = just moving the phone). */
-      minRollSpeed: 90,
-      /** The dipped end must go at least this far below level (from the neutral position) to count. */
-      dipDeg: 12,
-      /** After a stroke, the same side counts again only once the phone came back to less than this dip. */
-      rearmDeg: 6,
-      /** The stroke is judged once the roll slowed below this share of its fastest moment (0..1)… */
-      releaseRatio: 0.6,
-      /** …or at the latest this long after it started. */
-      maxStrokeMs: 450,
-      /** After a stroke, nothing new is looked at for this long (the hands settling). */
-      cooldownMs: 120,
-      /** Turning speed of the whole phone for 0 % and 100 % strength, and the curve between them (1 = straight). */
-      minSpeed: 100,
-      maxSpeed: 520,
+      /** Before the practice strokes: the usual stroke is taken to be this long (twist) and this deep (dip). */
+      defaultLengthDeg: 45,
+      defaultDipDeg: 24,
+      /** After Ready the first this many real strokes teach the phone the player's own stroke size. */
+      practiceStrokes: 4,
+      /** What is learned from them is kept within these limits. */
+      ownLengthMinDeg: 22,
+      ownLengthMaxDeg: 110,
+      ownDipMinDeg: 12,
+      ownDipMaxDeg: 60,
+      /**
+       * Catch: the blade counts as in the water once that end is this share of the player's usual dip below
+       * level (kept between the two limits). Exit: when it comes back under `exitShare` of that.
+       */
+      catchShare: 0.4,
+      catchMinDeg: 7,
+      catchMaxDeg: 18,
+      exitShare: 0.5,
+      /** A blade "in the water" for less than this, or not this much deeper than the catch line, is only a wobble. */
+      minStrokeMs: 110,
+      minExtraDipDeg: 2,
+      /** A blade held in the water longer than this ends the stroke anyway. */
+      maxStrokeMs: 2500,
+      /** The reach forward is looked for this long before the catch too (people start pulling as the blade goes in). */
+      reachLookbackMs: 160,
+      /** Pulled back less than this (twist) it is a splash, not a stroke. */
+      minLengthDeg: 10,
+      /** Quality 100 = at least this share of the player's usual length and usual dip. Below `splashBelowQuality` = splash. */
+      fullLengthShare: 0.8,
+      fullDipShare: 0.7,
+      splashBelowQuality: 30,
+      /**
+       * Power: the pull's speed (twist per second) for 0 % and 100 %, the push on the phone (metres per second
+       * squared) for 0 % and 100 %, how much the push counts (0..1), and the curve (1 = straight).
+       */
+      minPullSpeed: 35,
+      maxPullSpeed: 220,
+      minAccel: 1.5,
+      maxAccel: 11,
+      accelWeight: 0.3,
       curveExponent: 1,
       /**
        * The roll angle comes from the gyroscope (quick) and is pulled towards what gravity says (steady) over this
@@ -1471,43 +1495,58 @@ export const TUNING = {
        */
       gravityBlendMs: 350,
       gravityBlendFusedMs: 90,
+      /** The twist creeps back to the middle over this long (the gyroscope drifts), and is never more than the limit. */
+      twistCentreMs: 4000,
+      twistMaxDeg: 100,
       /** Lying flatter than this (share of "up" along the phone's short edge) the stroke side cannot be read. */
       minUpright: 0.3,
       /** Ready accepts at most this much tilt as the neutral position (more = "hold the paddle level"). */
       maxNeutralDeg: 25,
-      /** 1 or -1: swaps left and right, in case a phone reports its turning the other way round. */
+      /** 1 or -1: swaps left and right / forward and back, in case a phone reports its turning the other way round. */
       sideSign: 1,
-      /** Graph and log: how much motion before the fastest moment is kept. */
-      traceBeforeMs: 500,
+      twistSign: 1,
+      /** Log: how much motion before the catch is kept, and at most how many samples per stroke. */
+      traceBeforeMs: 400,
+      traceMaxSamples: 150,
+      /** The phone sends the shaft's angles to the big screen this often (33 = 30 times a second). */
+      paddleSendMs: 33,
       /** Clock sync with the server: how often the phone asks the time. */
       clockSyncIntervalMs: 3000,
-      /** The roll meter on the phone shows this many degrees to each side. */
-      meterDeg: 45,
       /** On Android, Ready also goes full screen and locks the page sideways; sideSure as in skiing. */
       lockLandscape: true,
       sideSure: 0.75,
     },
-    /** Judging two paddlers' strokes against each other (host/kayak/sync.ts). All in milliseconds. */
+    /** Judging two paddlers' catches against each other (host/kayak/sync.ts). All in milliseconds. */
     sync: {
-      /** Same side and at most this far apart (by the phones' own stroke times) = in sync. */
+      /** Same side and catches at most this far apart (by the phones' own times) = in sync. */
       windowMs: 120,
-      /** Strokes further apart than this are not a pair at all (each counts alone). */
+      /** Catches further apart than this are not a pair at all (each counts alone). */
       pairWindowMs: 350,
-      /** How long the host waits for the partner's stroke to arrive over Wi-Fi before deciding "alone". */
-      syncWaitMs: 300,
+      /**
+       * How long the host waits for the partner's stroke before deciding "alone". A stroke is only sent when its
+       * blade comes out of the water, so this covers a long pull plus the Wi-Fi delay.
+       */
+      syncWaitMs: 1600,
     },
     /** The K1 test screen on the big screen (host/kayak/StrokeLab.ts). */
     lab: {
       /** How many seconds of strokes the timeline shows. */
-      timelineSeconds: 7,
+      timelineSeconds: 8,
       /** The big verdict ("IN SYNC!") stays this long (milliseconds). */
       verdictMs: 1100,
-      /** How long a paddle on the screen stays dipped after a stroke (milliseconds). */
-      paddleDipMs: 420,
+      /** How quickly the paddle on the screen follows the phone (higher = snappier). */
+      paddleFollow: 22,
+      /** The water line under each paddle is this many degrees of dip below level. */
+      waterDeg: 9,
+      /** A stroke from the Mac keys (A D / J L): how long its blade is in the water, its dip, twist, length, power, quality. */
+      keyStrokeMs: 380,
+      keyDipDeg: 26,
+      keyTwistDeg: 35,
+      keyLength: 100,
+      keyPower: 60,
+      keyQuality: 90,
       /** The averages on the cards look at this many last pairs. */
       statsPairs: 20,
-      /** Strength of a stroke made with the Mac keys (A D / J L). */
-      keyStrength: 60,
     },
   },
 

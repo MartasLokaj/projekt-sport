@@ -3,10 +3,12 @@ import { TUNING } from '../../shared/tuning.ts';
 import { KayakStrokeDetector } from './stroke.ts';
 
 // The phone's Kayak screen (KAYAK.md, phase K1). Shown while the big screen has the Kayak stroke test open.
-// The player holds the phone sideways with both hands like the shaft of a paddle and presses Ready: that
-// position is "paddle level". From then on every stroke (one end dipping down quickly) is sent straight away,
-// with the time of its fastest moment in the server's clock, so two phones can be compared fairly whatever
-// their Wi-Fi delays are (the phone and the server compare clocks regularly).
+// The phone is the middle of a paddle shaft: the player holds it sideways in both hands in front of the chest,
+// presses Ready (that position is "blades level, straight") and paddles for real. Nobody looks at the phone while
+// paddling, so the screen is big and simple. The phone sends:
+// - the shaft's angles about 30 times a second, so the paddle on the big screen moves with it;
+// - every stroke when its blade comes out of the water, with the time of its catch in the server's clock, so two
+//   phones can be compared fairly whatever their Wi-Fi delays are (the phone and the server compare clocks regularly).
 
 type MotionPermissionApi = { requestPermission?: () => Promise<'granted' | 'denied'> };
 
@@ -34,7 +36,6 @@ function buzz(pattern: number | number[]): void {
 export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen {
   const inner = document.getElementById('kayak-inner')!;
   const textEl = document.getElementById('kayak-text')!;
-  const knob = document.getElementById('kayak-knob')!;
   const lastEl = document.getElementById('kayak-last')!;
   const clockEl = document.getElementById('kayak-clock')!;
   const button = document.getElementById('kayak-ready') as HTMLButtonElement;
@@ -50,6 +51,8 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
   let sensorSeen = false;
   let strokes = 0;
   let lastDrawn = 0;
+  let lastSent = 0;
+  let shownPractice = -1;
 
   // ---------- Clock sync ----------
   // offset = server clock − phone clock, from the answer that came back fastest (least Wi-Fi jitter).
@@ -127,22 +130,26 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
 
   function render(): void {
     const ready = detector.ready;
+    const left = detector.practiceLeft;
+    shownPractice = left;
     inner.classList.toggle('ready', ready);
     button.textContent = ready ? 'Re-centre' : 'Ready';
-    textEl.textContent = ready
-      ? 'Paddle! Dip the left end for a left stroke, the right end for a right stroke.'
-      : 'Hold the phone sideways with both hands, like a paddle, screen towards you. Keep it level and press Ready.';
+    textEl.textContent = !ready
+      ? 'Hold the phone in both hands in front of your chest, like the middle of a paddle. Blades level, then press Ready.'
+      : left > 0
+        ? `Practice: ${left} more ${left === 1 ? 'stroke' : 'strokes'}. Reach forward, dip the blade, pull it back to your hip.`
+        : 'Paddle! Left, right, left, right. Watch the big screen.';
   }
 
-  let flashTimer: number | undefined;
-  function flashBlade(which: 'left' | 'right'): void {
-    blades.left.classList.toggle('hit', which === 'left');
-    blades.right.classList.toggle('hit', which === 'right');
-    clearTimeout(flashTimer);
-    flashTimer = window.setTimeout(() => {
-      blades.left.classList.remove('hit');
-      blades.right.classList.remove('hit');
-    }, 220);
+  function sendPaddle(): void {
+    lastSent = performance.now();
+    send({
+      type: 'kayak_paddle',
+      roll: Math.round(detector.roll * 10) / 10,
+      twist: Math.round(detector.twist * 10) / 10,
+      ready: detector.ready,
+      practiceLeft: detector.practiceLeft,
+    });
   }
 
   // ---------- Motion ----------
@@ -155,26 +162,35 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
     const t = eventTime(e);
     const fused = orientationUp !== null && Math.abs(t - orientationUp.t) < 150;
     const up = fused ? orientationUp!.up : gravityUp(e);
+    const a = e.acceleration;
+    const accel = a && a.x !== null && a.y !== null && a.z !== null ? Math.hypot(a.x, a.y, a.z) : null;
     // rotationRate: beta turns around x, gamma around y, alpha around z.
-    const stroke = detector.sample({ t, rate: [r.beta, r.gamma, r.alpha], up, fused });
+    const stroke = detector.sample({ t, rate: [r.beta, r.gamma, r.alpha], up, fused, accel });
 
     const now = performance.now();
+    if (now - lastSent >= cfg.paddleSendMs) sendPaddle();
     if (now - lastDrawn >= 50) {
       lastDrawn = now;
       if (up && Math.abs(up[0]) > cfg.sideSure) side = up[0] > 0 ? 1 : -1;
       applyTurn();
-      const shown = Math.max(-1, Math.min(1, detector.roll / cfg.meterDeg));
-      knob.style.left = `${50 + shown * 50}%`;
+      const wet = detector.inWater;
+      blades.left.classList.toggle('hit', wet === 'left');
+      blades.right.classList.toggle('hit', wet === 'right');
       noteEl.textContent = detector.flat ? 'Hold the phone more upright, screen towards you.' : '';
     }
     if (!stroke) return;
 
-    const { at, ...rest } = stroke;
-    send({ type: 'kayak_stroke', ...rest, at: Math.round(at + (clock?.offset ?? 0)), clockError: clock ? Math.round(clock.error) : null, fused });
+    const { catchAt, ...rest } = stroke;
+    send({ type: 'kayak_stroke', ...rest, catchAt: Math.round(catchAt + (clock?.offset ?? 0)), clockError: clock ? Math.round(clock.error) : null, fused });
+    sendPaddle();
     strokes++;
-    buzz(20);
-    flashBlade(stroke.side);
-    lastEl.textContent = `${stroke.side === 'left' ? '◀ LEFT' : 'RIGHT ▶'} · ${Math.round(stroke.strength)} % · #${strokes}`;
+    if (stroke.kind === 'forward') buzz(20);
+    const arrow = stroke.side === 'left' ? '◀ LEFT' : 'RIGHT ▶';
+    lastEl.textContent = stroke.kind === 'forward' ? `${arrow} · #${strokes}` : `${arrow} · splash: pull it back!`;
+    if (detector.practiceLeft !== shownPractice) {
+      if (detector.practiceLeft === 0) buzz([30, 40, 30]);
+      render();
+    }
   });
 
   // Ready / Re-centre. On an iPhone the first tap also asks for permission to use the motion sensors.
@@ -201,7 +217,10 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
       return;
     }
     buzz(20);
+    strokes = 0;
+    lastEl.textContent = '';
     render();
+    sendPaddle();
   });
 
   render();
@@ -215,7 +234,6 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
         detector.reset();
         strokes = 0;
         lastEl.textContent = noteEl.textContent = '';
-        knob.style.left = '50%';
         render();
       } else {
         clearInterval(syncTimer);

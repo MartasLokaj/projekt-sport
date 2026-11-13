@@ -962,6 +962,24 @@ body, round mitten hands, sturdier legs, chunky shoes).
   "steering strokes" (sweep, back stroke, rudder). **The K1 code above is the first version (roll-dip only) and does
   NOT meet the new brief yet: it must be reworked** (plan proposed to the user, waiting for their OK). Reusable as
   is: server flag, clock sync, pairing (`host/kayak/sync.ts`), timeline, logging.
+- **K1 reworked to the new brief (user said "Ano, přepracuj K1", 2026-11-13) — built, waiting for the test on two
+  real phones.** `controller/kayak/stroke.ts` now follows two shaft angles: roll (which blade is down) and twist
+  (turn around the vertical axis = reach forward / pull back, gyroscope added up, creeping back to the middle over
+  `twistCentreMs`). Catch = roll crosses `catchShare` × the player's usual dip (time interpolated between readings,
+  this is the stroke's time); pull = how far that end moved back while in the water (reach looked for
+  `reachLookbackMs` before the catch); exit = roll back under `exitShare` of the catch line. Length and quality are
+  against the player's own usual stroke, learned from the first `practiceStrokes` (4) strokes after Ready. Dipping
+  without pulling back = `splash`. Power = pull speed + push on the phone (`accelWeight`). If most practice strokes
+  "push" instead of pull, the twist is flipped once (a phone reporting its turning the other way round; found when
+  the browser pane, which acts like an iPhone, read the fake gravity upside down). Phone sends `kayak_paddle`
+  ~30×/s; the TV draws each paddle live (blade under the wavy line = in the water). Sync is judged on catch times;
+  `syncWaitMs` is now 1600 because a stroke is only sent when its blade comes out.
+- Checked: Node simulation (forward strokes either way round / tilted / small and big paddlers / phone reporting up
+  upside down → all forward, length ≈ 100 % after practice, catch ≈ 85 ms after the blade crosses level; tilting
+  only, back strokes after practice, wobble, twist only → no forward strokes; short dabs → splash or low quality),
+  TV screen and phone screen in the browser with fake socket and fake sensors. **NOT checked: real phones.** The
+  numbers in `TUNING.kayak.stroke` are first guesses. A known limit: someone who paddles backwards through all 4
+  practice strokes is learned as a normal paddler.
 - Next: the user tests K1 with two phones → tune from the log → K2 (boat on calm water). Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

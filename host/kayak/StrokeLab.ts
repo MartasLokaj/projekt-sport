@@ -1,18 +1,26 @@
 import '../ui/kayak.css';
-import type { KayakSide, KayakStroke, PlayerInfo } from '../../shared/protocol.ts';
+import type { KayakPaddle, KayakSide, KayakStroke, KayakStrokeKind, PlayerInfo } from '../../shared/protocol.ts';
 import { TUNING } from '../../shared/tuning.ts';
 import { StrokeSync, type PairVerdict, type Seat, type SeatStroke } from './sync.ts';
 
 // Kayak stroke test on the big screen (KAYAK.md, phase K1): a test bench, not the game yet.
-// Two paddles and a timeline. Every stroke from a phone appears as a mark (above the line = left, below = right,
-// taller = stronger). Two paddlers' strokes close together are joined: green = in sync, with the gap in
-// milliseconds. The gap is measured between the phones' own stroke times, so Wi-Fi delay does not matter;
-// each phone's delay is shown on its card to prove it.
+// Left: each player's paddle, seen from behind the paddler, moving live with their phone (a blade under the wavy
+// line is in the water). Right: a timeline. Every stroke is a mark at the moment of its catch: above the line =
+// left, below = right, taller = more power, wider = longer, paler = lower quality; a small ring = a splash (dipped,
+// not pulled back). Two paddlers' catches close together are joined: green = in sync, with the gap in
+// milliseconds. The gap is measured between the phones' own catch times, so Wi-Fi delay does not matter; each
+// phone's delay is shown on its card to prove it.
 
 type StrokeMsg = KayakStroke & { playerId: string; receivedAt: number };
 
+type MarkState = 'waiting' | 'alone' | 'splash' | 'practice' | PairVerdict;
+
 type Mark = SeatStroke & {
-  state: 'waiting' | 'alone' | PairVerdict;
+  state: MarkState;
+  kind: KayakStrokeKind;
+  /** Percent of the player's usual stroke, and 0..100. */
+  length: number;
+  quality: number;
   /** The partner's mark and the gap to it (this one minus the partner, ms), once paired. */
   partner: Mark | null;
   gap: number;
@@ -21,16 +29,32 @@ type Mark = SeatStroke & {
   clockError: number | null;
 };
 
+type Pose = {
+  /** What is drawn (degrees), following the target smoothly. */
+  roll: number;
+  twist: number;
+  /** The latest from the phone. */
+  targetRoll: number;
+  targetTwist: number;
+  ready: boolean;
+  practiceLeft: number;
+  /** A stroke from the Mac keyboard being played. */
+  key: { side: KayakSide; start: number } | null;
+};
+
 type Card = { root: HTMLElement; name: HTMLElement; last: HTMLElement; detail: HTMLElement; stats: HTMLElement };
 
 const SEAT_NAMES = ['Front paddler', 'Back paddler'] as const;
-const COLOURS: Record<Mark['state'], string> = {
+const COLOURS: Record<MarkState, string> = {
   waiting: '#8aa4b8',
   alone: '#8aa4b8',
+  splash: '#8aa4b8',
+  practice: '#4dabf7',
   sync: '#2f9e44',
   apart: '#f08c00',
   opposite: '#e03131',
 };
+const RAD = Math.PI / 180;
 
 function el(tag: string, className: string, parent: HTMLElement, text = ''): HTMLElement {
   const element = document.createElement(tag);
@@ -38,6 +62,10 @@ function el(tag: string, className: string, parent: HTMLElement, text = ''): HTM
   element.textContent = text;
   parent.append(element);
   return element;
+}
+
+function newPose(): Pose {
+  return { roll: 0, twist: 0, targetRoll: 0, targetTwist: 0, ready: false, practiceLeft: 0, key: null };
 }
 
 export class StrokeLab {
@@ -55,13 +83,13 @@ export class StrokeLab {
   private running = false;
   /** The two paddlers: the first two players in the lobby (null = empty seat, Mac keys only). */
   private seats: (PlayerInfo | null)[] = [null, null];
+  private poses: Pose[] = [newPose(), newPose()];
   private marks: Mark[] = [];
   private counts = [0, 0];
   /** Finished pairs (gap = back minus front) for the team's numbers. */
   private pairs: { gap: number; verdict: PairVerdict }[] = [];
   private verdictAt = 0;
-  /** Each paddle's last stroke, for its little dip animation. */
-  private lastStroke: ({ side: KayakSide; time: number } | null)[] = [null, null];
+  private lastFrame = 0;
 
   constructor() {
     this.root = document.createElement('div');
@@ -71,8 +99,13 @@ export class StrokeLab {
     el('h1', '', head, 'Kayak · stroke test');
     const line = el('p', '', head, 'Room ');
     this.roomEl = el('b', '', line, '····');
-    line.append(' · hold the phone sideways like a paddle, press Ready, then paddle together · Esc back to the cube');
-    el('p', '', head, 'Above the line = left stroke, below = right. Green = in sync. Mac keys: A D front paddler, J L back paddler.');
+    line.append(' · hold the phone like the middle of a paddle, press Ready, paddle 4 practice strokes, then paddle together · Esc back');
+    el(
+      'p',
+      '',
+      head,
+      'Marks: above the line = left, below = right · taller = more power · wider = longer · ring = splash (not pulled back) · green = in sync. Mac keys: A D front, J L back.',
+    );
     this.verdictEl = el('div', 'kayak-verdict', this.root);
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'kayak-timeline';
@@ -105,6 +138,7 @@ export class StrokeLab {
     this.marks = [];
     this.pairs = [];
     this.counts = [0, 0];
+    this.poses = [newPose(), newPose()];
     this.sync.clear();
     this.verdictEl.textContent = '';
     this.teamEl.textContent = '';
@@ -113,6 +147,7 @@ export class StrokeLab {
       card.last.className = 'kayak-last';
       card.detail.textContent = card.stats.textContent = '';
     }
+    this.lastFrame = performance.now();
     const loop = (): void => {
       if (!this.running) return;
       this.tick();
@@ -135,36 +170,67 @@ export class StrokeLab {
     this.renderSeats();
   }
 
-  /** A stroke from a phone. */
+  /** Where a phone's paddle shaft is right now (about 30 times a second). */
+  onPaddle(msg: KayakPaddle & { playerId: string }): void {
+    const seat = this.seats.findIndex((p) => p?.id === msg.playerId);
+    if (seat < 0) return;
+    const pose = this.poses[seat];
+    pose.targetRoll = msg.roll;
+    pose.targetTwist = msg.twist;
+    pose.ready = msg.ready;
+    pose.practiceLeft = msg.practiceLeft;
+  }
+
+  /** A finished stroke from a phone. */
   onStroke(msg: StrokeMsg): void {
     const seat = this.seats.findIndex((p) => p?.id === msg.playerId);
     if (seat < 0) return;
     // Before the phone's first clock sync its own time cannot be used: take the arrival time instead.
-    const at = msg.clockError === null ? msg.receivedAt : msg.at;
-    const delay = msg.clockError === null ? null : Math.max(0, msg.receivedAt - msg.at);
-    this.addStroke(seat as Seat, msg.side, msg.strength, at, delay, msg.clockError);
-    const card = this.cards[seat];
-    card.detail.textContent =
-      `${msg.speed}°/s · dipped ${msg.dip}° · ` +
-      (delay === null ? 'clock not synced yet' : `arrived ${delay} ms after the stroke · clock ±${msg.clockError} ms`) +
+    const synced = msg.clockError !== null;
+    const at = synced ? msg.catchAt : msg.receivedAt - msg.duration;
+    const delay = synced ? Math.max(0, Math.round(msg.receivedAt - (msg.catchAt + msg.duration))) : null;
+    this.addStroke(seat as Seat, msg.side, msg.kind, msg.practice, msg.length, msg.power, msg.quality, at, delay, msg.clockError);
+    this.cards[seat].detail.textContent =
+      `in the water ${msg.duration} ms · pulled ${msg.lengthDeg}° · dipped ${msg.dip}° · ` +
+      (delay === null ? 'clock not synced yet' : `arrived ${delay} ms after the blade came out · clock ±${msg.clockError} ms`) +
       ` · ${msg.fused ? 'orientation sensor' : 'gravity only'}`;
   }
 
-  /** A stroke from the Mac keyboard (testing without phones). */
+  /** A forward stroke from the Mac keyboard (testing without phones). */
   keyStroke(seat: Seat, side: KayakSide): void {
-    this.addStroke(seat, side, TUNING.kayak.lab.keyStrength, Date.now(), 0, 0);
+    const lab = TUNING.kayak.lab;
+    this.poses[seat].key = { side, start: performance.now() };
+    this.addStroke(seat, side, 'forward', false, lab.keyLength, lab.keyPower, lab.keyQuality, Date.now(), 0, 0);
     this.cards[seat].detail.textContent = 'From the Mac keyboard';
   }
 
-  private addStroke(seat: Seat, side: KayakSide, strength: number, at: number, delay: number | null, clockError: number | null): void {
-    const mark: Mark = { seat, side, strength, at, state: 'waiting', partner: null, gap: 0, delay, clockError };
+  private addStroke(
+    seat: Seat,
+    side: KayakSide,
+    kind: KayakStrokeKind,
+    practice: boolean,
+    length: number,
+    power: number,
+    quality: number,
+    at: number,
+    delay: number | null,
+    clockError: number | null,
+  ): void {
+    const state: MarkState = kind === 'splash' ? 'splash' : practice ? 'practice' : 'waiting';
+    const mark: Mark = { seat, side, strength: power, at, state, kind, length, quality, partner: null, gap: 0, delay, clockError };
     this.marks.push(mark);
-    this.counts[seat]++;
-    this.lastStroke[seat] = { side, time: performance.now() };
     const card = this.cards[seat];
-    card.last.textContent = `${side === 'left' ? '◀ LEFT' : 'RIGHT ▶'} · ${Math.round(strength)} %`;
+    const arrow = side === 'left' ? '◀ LEFT' : 'RIGHT ▶';
+    if (kind === 'splash') {
+      card.last.textContent = `${arrow} · splash: dipped, not pulled back`;
+      card.last.className = 'kayak-last splash';
+      return;
+    }
+    this.counts[seat]++;
+    card.last.textContent = `${practice ? 'Practice · ' : ''}${arrow} · length ${Math.round(length)} % · power ${Math.round(power)} % · quality ${Math.round(quality)} %`;
     card.last.className = `kayak-last ${side}`;
     card.stats.textContent = `${this.counts[seat]} strokes`;
+    if (practice) return;
 
     const pair = this.sync.add(mark);
     if (!pair) return;
@@ -185,7 +251,9 @@ export class StrokeLab {
       backSide: back.side,
       gap: Math.round(gap),
       verdict,
-      strengths: [Math.round(front.strength), Math.round(back.strength)],
+      lengths: [Math.round(front.length), Math.round(back.length)],
+      powers: [Math.round(front.strength), Math.round(back.strength)],
+      qualities: [Math.round(front.quality), Math.round(back.quality)],
       delays: [front.delay, back.delay],
       clockErrors: [front.clockError, back.clockError],
       windowMs: TUNING.kayak.sync.windowMs,
@@ -224,7 +292,7 @@ export class StrokeLab {
     if (sameSide.length >= 3) {
       const mean = sameSide.reduce((sum, p) => sum + p.gap, 0) / sameSide.length;
       const ms = Math.abs(Math.round(mean));
-      text += ms < 10 ? ' · nobody is ahead on average' : ` · ${this.nameOf(mean > 0 ? 0 : 1)} is ${ms} ms ahead on average`;
+      text += ms < 10 ? ' · nobody is ahead on average' : ` · ${this.nameOf(mean > 0 ? 0 : 1)} catches ${ms} ms earlier on average`;
     }
     this.teamEl.textContent = text;
   }
@@ -234,9 +302,30 @@ export class StrokeLab {
   private tick(): void {
     const lab = TUNING.kayak.lab;
     const now = Date.now(); // the Mac's clock is the server's clock
+    const frame = performance.now();
+    const dt = Math.min(0.1, (frame - this.lastFrame) / 1000);
+    this.lastFrame = frame;
     for (const mark of this.sync.expire(now)) mark.state = 'alone';
     this.marks = this.marks.filter((m) => now - m.at < (lab.timelineSeconds + 1) * 1000);
-    if (performance.now() - this.verdictAt > lab.verdictMs) this.verdictEl.classList.remove('show');
+    if (frame - this.verdictAt > lab.verdictMs) this.verdictEl.classList.remove('show');
+
+    // The paddles follow the phones (or play a keyboard stroke).
+    for (const pose of this.poses) {
+      let roll = pose.targetRoll;
+      let twist = pose.targetTwist;
+      if (pose.key) {
+        const p = (frame - pose.key.start) / lab.keyStrokeMs;
+        if (p >= 1) pose.key = null;
+        else {
+          const dir = pose.key.side === 'left' ? -1 : 1;
+          roll = dir * lab.keyDipDeg * Math.sin(Math.PI * p);
+          twist = -dir * lab.keyTwistDeg * Math.cos(Math.PI * p);
+        }
+      }
+      const blend = 1 - Math.exp(-lab.paddleFollow * dt);
+      pose.roll += (roll - pose.roll) * blend;
+      pose.twist += (twist - pose.twist) * blend;
+    }
 
     const canvas = this.canvas;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -251,7 +340,7 @@ export class StrokeLab {
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
 
-    const paddleW = Math.min(260, w * 0.22);
+    const paddleW = Math.min(340, w * 0.28);
     const x0 = paddleW + 46;
     const x1 = w - 24;
     const laneH = h / 2;
@@ -259,7 +348,6 @@ export class StrokeLab {
     const centre = (seat: number): number => laneH * (seat + 0.5);
     const reach = laneH / 2 - 16;
 
-    c.font = '800 16px ui-rounded, system-ui, sans-serif';
     c.textBaseline = 'middle';
     for (const seat of [0, 1]) {
       const y = centre(seat);
@@ -274,14 +362,15 @@ export class StrokeLab {
       c.moveTo(x0, y);
       c.lineTo(x1, y);
       c.stroke();
+      c.font = '800 16px ui-rounded, system-ui, sans-serif';
       c.fillStyle = 'rgba(31, 50, 71, 0.55)';
       c.textAlign = 'center';
       c.fillText('L', x0 - 17, y - reach * 0.55);
       c.fillText('R', x0 - 17, y + reach * 0.55);
-      this.drawPaddle(c, paddleW / 2 + 6, y, paddleW * 0.42, seat);
+      this.drawPaddle(c, paddleW / 2 + 4, y - reach * 0.12, Math.min(paddleW * 0.44, reach * 1.5), seat, frame);
     }
 
-    // One thin line per second, and "now" at the right edge.
+    // One thin line per second.
     c.strokeStyle = 'rgba(31, 50, 71, 0.12)';
     c.lineWidth = 1;
     for (let s = 1; s < lab.timelineSeconds; s++) {
@@ -322,43 +411,84 @@ export class StrokeLab {
       const mx = x(mark.at);
       if (mx < x0) continue;
       const y = centre(mark.seat);
+      const up = mark.side === 'left';
+      if (mark.kind === 'splash') {
+        c.strokeStyle = COLOURS.splash;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(mx, y + (up ? -14 : 14), 7, 0, Math.PI * 2);
+        c.stroke();
+        continue;
+      }
       const size = 22 + (mark.strength / 100) * (reach - 22);
+      const width = 7 + (Math.min(130, mark.length) / 100) * 13;
       c.fillStyle = COLOURS[mark.state];
-      c.globalAlpha = mark.state === 'alone' ? 0.6 : 1;
+      c.globalAlpha = (mark.state === 'alone' ? 0.6 : 1) * (0.45 + 0.55 * (mark.quality / 100));
       c.beginPath();
-      c.roundRect(mx - 8, mark.side === 'left' ? y - size : y, 16, size, 8);
+      c.roundRect(mx - width / 2, up ? y - size : y, width, size, Math.min(8, width / 2));
       c.fill();
       c.globalAlpha = 1;
     }
   }
 
-  /** A paddle seen from the paddler's seat: it dips to the side of the last stroke for a moment. */
-  private drawPaddle(c: CanvasRenderingContext2D, cx: number, cy: number, half: number, seat: number): void {
-    const last = this.lastStroke[seat];
-    const age = last ? (performance.now() - last.time) / TUNING.kayak.lab.paddleDipMs : 1;
-    const dip = last && age < 1 ? Math.sin(Math.PI * Math.min(1, age * 1.4)) * (1 - age * 0.3) : 0;
-    const angle = (last?.side === 'left' ? -1 : 1) * dip * 0.5;
-    const colour = this.seats[seat]?.colour ?? '#8aa4b8';
-    c.save();
-    c.translate(cx, cy);
-    c.rotate(angle);
-    c.strokeStyle = '#1f3247';
-    c.lineWidth = 7;
+  /**
+   * A paddle seen from behind the paddler: it tilts with the phone's roll; an end that reaches forward (twist) is
+   * further away, so its blade is drawn smaller. A blade under the wavy line is in the water.
+   */
+  private drawPaddle(c: CanvasRenderingContext2D, cx: number, cy: number, half: number, seat: number, frame: number): void {
+    const pose = this.poses[seat];
+    const player = this.seats[seat];
+    const colour = player?.colour ?? '#8aa4b8';
+    const roll = Math.max(-70, Math.min(70, pose.roll)) * RAD;
+    const twist = Math.max(-70, Math.min(70, pose.twist)) * RAD;
+    const span = half * (0.55 + 0.45 * Math.cos(twist));
+    const waterY = cy + Math.sin(TUNING.kayak.lab.waterDeg * RAD) * half;
+
+    // Water.
+    c.strokeStyle = '#3bc9db';
+    c.lineWidth = 4;
     c.lineCap = 'round';
     c.beginPath();
-    c.moveTo(-half * 0.72, 0);
-    c.lineTo(half * 0.72, 0);
+    for (let i = 0; i <= 24; i++) {
+      const wx = cx - half * 1.1 + (i / 24) * half * 2.2;
+      const wy = waterY + Math.sin(i * 1.3 + frame / 320) * 2.5;
+      if (i === 0) c.moveTo(wx, wy);
+      else c.lineTo(wx, wy);
+    }
     c.stroke();
-    for (const end of [-1, 1]) {
-      const active = dip > 0.05 && (last?.side === 'left' ? -1 : 1) === end;
-      c.fillStyle = active ? colour : '#ffffff';
+
+    // Shaft.
+    const ends = [-1, 1].map((end) => ({
+      end,
+      x: cx + end * span * Math.cos(roll),
+      y: cy + end * span * Math.sin(roll),
+      // + twist = the left end is forward (further away, smaller).
+      scale: 1 + end * 0.3 * Math.sin(twist),
+    }));
+    c.strokeStyle = '#1f3247';
+    c.lineWidth = 7;
+    c.beginPath();
+    c.moveTo(ends[0].x, ends[0].y);
+    c.lineTo(ends[1].x, ends[1].y);
+    c.stroke();
+    for (const e of ends) {
+      const wet = e.y > waterY;
+      c.fillStyle = wet ? colour : '#ffffff';
       c.strokeStyle = colour;
       c.lineWidth = 4;
       c.beginPath();
-      c.ellipse(end * half * 0.86, 0, half * 0.16, half * 0.24, 0, 0, Math.PI * 2);
+      c.ellipse(e.x, e.y, half * 0.13 * e.scale, half * 0.22 * e.scale, roll, 0, Math.PI * 2);
       c.fill();
       c.stroke();
     }
-    c.restore();
+
+    // What the paddler should do now.
+    const hint = !player ? '' : !pose.ready ? 'Press Ready on the phone' : pose.practiceLeft > 0 ? `Practice: ${pose.practiceLeft} to go` : '';
+    if (hint) {
+      c.font = '800 17px ui-rounded, system-ui, sans-serif';
+      c.fillStyle = '#1f3247';
+      c.textAlign = 'center';
+      c.fillText(hint, cx, cy - half * 0.62);
+    }
   }
 }

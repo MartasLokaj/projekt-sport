@@ -290,13 +290,26 @@ export class Lobby {
         if (!seat || !stroke || !this.kayak) return;
         const receivedAt = Date.now();
         this.sendToHosts({ type: 'player_kayak_stroke', playerId: seat.id, receivedAt, ...stroke });
-        this.onKayakLog?.({ kind: 'stroke', player: seat.name, receivedAt, ...stroke });
+        this.onKayakLog?.({ log: 'stroke', player: seat.name, receivedAt, ...stroke });
+        return;
+      }
+      case 'kayak_paddle': {
+        const seat = this.seatOf(ws);
+        if (!seat || !this.kayak || !Number.isFinite(msg.roll) || !Number.isFinite(msg.twist)) return;
+        this.sendToHosts({
+          type: 'player_kayak_paddle',
+          playerId: seat.id,
+          roll: clamp(msg.roll, -180, 180),
+          twist: clamp(msg.twist, -180, 180),
+          ready: msg.ready === true,
+          practiceLeft: Number.isFinite(msg.practiceLeft) ? clamp(Math.round(msg.practiceLeft), 0, 20) : 0,
+        });
         return;
       }
       case 'kayak_log': {
         if (!this.hosts.has(ws) || typeof msg.entry !== 'object' || msg.entry === null) return;
         if (JSON.stringify(msg.entry).length > 2000) return;
-        this.onKayakLog?.({ kind: 'pair', ...msg.entry });
+        this.onKayakLog?.({ log: 'pair', ...msg.entry });
         return;
       }
       case 'clock_ping':
@@ -504,17 +517,22 @@ function cleanBadmintonSwing(msg: BadmintonSwing): BadmintonSwing | null {
 
 /** Checks the numbers a phone sent for a kayak stroke. */
 function cleanKayakStroke(msg: KayakStroke): KayakStroke | null {
-  if (![msg.strength, msg.speed, msg.dip, msg.at].every(Number.isFinite)) return null;
+  if (![msg.catchAt, msg.duration, msg.length, msg.lengthDeg, msg.dip, msg.power, msg.quality].every(Number.isFinite)) return null;
   if (msg.side !== 'left' && msg.side !== 'right') return null;
   const trace = Array.isArray(msg.trace)
-    ? msg.trace.slice(0, 200).filter((p) => Array.isArray(p) && p.length >= 3 && p.length <= 8 && p.every(Number.isFinite))
+    ? msg.trace.slice(0, 200).filter((p) => Array.isArray(p) && p.length >= 3 && p.length <= 10 && p.every(Number.isFinite))
     : [];
   return {
+    kind: msg.kind === 'forward' ? 'forward' : 'splash',
     side: msg.side,
-    strength: clamp(msg.strength, 0, 100),
-    speed: clamp(msg.speed, 0, 5000),
-    dip: clamp(msg.dip, -180, 180),
-    at: msg.at,
+    catchAt: msg.catchAt,
+    duration: clamp(msg.duration, 0, 10_000),
+    length: clamp(msg.length, 0, 150),
+    lengthDeg: clamp(msg.lengthDeg, 0, 360),
+    dip: clamp(msg.dip, 0, 180),
+    power: clamp(msg.power, 0, 100),
+    quality: clamp(msg.quality, 0, 100),
+    practice: msg.practice === true,
     clockError: Number.isFinite(msg.clockError) ? clamp(msg.clockError as number, 0, 10_000) : null,
     fused: msg.fused === true,
     trace,

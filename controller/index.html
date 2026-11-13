@@ -255,7 +255,7 @@
       #kayak-middle { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
       #kayak-inner h1 { font-size: 28px; margin: 0; }
       #kayak-inner.ready h1 { display: none; }
-      #kayak-inner p { font-size: 16px; margin: 0; max-width: 460px; }
+      #kayak-inner p { font-size: 19px; margin: 0; max-width: 460px; }
       .kayak-blade {
         display: none; flex: 0 0 20%; align-self: stretch; margin: 4px 0; border-radius: 28px; border: 5px solid #0c8599;
         background: rgba(255, 255, 255, 0.9); color: #0c8599; font-size: 26px; font-weight: 900;
@@ -263,9 +263,6 @@
       }
       #kayak-inner.ready .kayak-blade { display: flex; }
       .kayak-blade.hit { background: #0c8599; color: #ffffff; transform: translateY(10px) scale(0.97); transition: none; }
-      #kayak-meter { position: relative; width: 100%; max-width: 420px; height: 26px; border-radius: 13px; background: rgba(255, 255, 255, 0.9); margin-top: 6px; }
-      #kayak-meter::before { content: ''; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px; background: #b8c8da; }
-      #kayak-knob { position: absolute; top: 50%; left: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: #0c8599; border: 3px solid #ffffff; box-sizing: border-box; }
       #kayak-last { font-size: 30px; font-weight: 900; color: var(--ink); min-height: 1.2em; }
       #kayak-ready { margin-top: 6px; padding: 16px 0; max-width: 360px; background: #0c8599; box-shadow: 0 8px 0 #095c69; }
       #kayak-inner.ready #kayak-ready { padding: 8px 0; font-size: 18px; max-width: 200px; box-shadow: 0 4px 0 #095c69; margin-top: 2px; }
@@ -409,7 +406,6 @@
         <div id="kayak-middle">
           <h1>Kayak</h1>
           <p id="kayak-text"></p>
-          <div id="kayak-meter"><div id="kayak-knob"></div></div>
           <div id="kayak-last"></div>
           <button class="big" id="kayak-ready" type="button">Ready</button>
           <p id="kayak-clock">Syncing clock…</p>
