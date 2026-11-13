@@ -247,11 +247,14 @@ not change Minigolf, Badminton or Curling.
 ## 16. Kayak — DRAFT, requested by the user 2026-11-13
 
 Co-op game for two: both sit in **one tandem kayak** and paddle down a river; each phone is held sideways like the
-shaft of a paddle and a stroke = dipping one end. The point is **synchronisation**: strokes on the same side at the
-same moment make the boat go straight and fast. "In sync" is judged by when each stroke happened on the phone (clock
-sync), never by when the message arrived. Full brief and phases K1–K12: **KAYAK.md**. Start with K1 (stroke
-detection + fair timing on real phones); it lives in its own files and must not change Minigolf, Badminton, Curling
-or Skiing.
+middle of a paddle shaft. **Paddling must be the real kayak movement** (user, 2026-11-13): reach forward, catch,
+pull back with a body twist, exit, switch sides — not tilt-to-steer, not buttons. The phone recognises the parts of
+each stroke (side, catch time, length, power, quality) and streams the shaft angle so the paddler on the TV copies
+the player live. The point is **synchronisation**: catches on the same side at the same moment make the boat go
+straight and fast. "In sync" is judged by when each catch happened on the phone (clock sync), never by when the
+message arrived. Steering by real strokes (sweep, back stroke, rudder). Full brief and phases K1–K12: **KAYAK.md**.
+Start with K1 (real forward stroke + fair timing on real phones); it lives in its own files and must not change
+Minigolf, Badminton, Curling or Skiing.
 
 ## Ideas for later (user, 2026-11-02)
 - **Boxing, two phones against the CPU** (punch with the phone). Not now; after Curling.

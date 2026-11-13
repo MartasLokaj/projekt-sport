@@ -954,6 +954,14 @@ body, round mitten hands, sturdier legs, chunky shoes).
   events. **NOT checked: real phones.** All detection numbers in `TUNING.kayak.stroke` are first guesses
   (a gentle simulated stroke gives only ~14 % strength: `minSpeed` / `maxSpeed` probably need lowering).
 - If a phone gives the wrong side every time: `TUNING.kayak.stroke.sideSign = -1`.
+- **Brief replaced the same day (user, 2026-11-13, second message): KAYAK.md rewritten.** New top rule: paddling
+  must be the **real kayak movement** (catch → pull with body twist → exit → switch), not a tilt. New for K1: the
+  phone recognises stroke parts and sends side, **catch time**, **length**, power, **quality**; a **paddle shaft
+  stream** `kayak_paddle {roll, twist}` ~30×/s so the TV paddle moves live with the phone; calibration + **4 practice
+  strokes** (learns the player's stroke size); sync judged on **catch** times; raw sensor samples logged. K6 is now
+  "steering strokes" (sweep, back stroke, rudder). **The K1 code above is the first version (roll-dip only) and does
+  NOT meet the new brief yet: it must be reworked** (plan proposed to the user, waiting for their OK). Reusable as
+  is: server flag, clock sync, pairing (`host/kayak/sync.ts`), timeline, logging.
 - Next: the user tests K1 with two phones → tune from the log → K2 (boat on calm water). Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 
