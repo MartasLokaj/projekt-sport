@@ -980,6 +980,14 @@ body, round mitten hands, sturdier legs, chunky shoes).
   TV screen and phone screen in the browser with fake socket and fake sensors. **NOT checked: real phones.** The
   numbers in `TUNING.kayak.stroke` are first guesses. A known limit: someone who paddles backwards through all 4
   practice strokes is learned as a normal paddler.
+- **First real phone test (user, one phone, 2026-11-13; log kept as `logs/kayak-strokes-test1.jsonl`):** at first
+  the TV showed nothing (the server had not been restarted after the rework). Then: the user paddles very hard
+  (turning up to ~800 °/s, push up to 50 m/s², dips past 90°), the twist hit its ±100° cap and stuck there, so the
+  pull of many real strokes measured 0 → "splash"; small wiggles also counted. User: "make it count only big
+  strokes". **Fixed:** the twist is measured without a cap (the cap `twistMaxDeg` is only for drawing); a stroke
+  must dip at least `bigDipDeg` (30°) and last `minStrokeMs` (200), otherwise it is ignored completely; a big dip
+  pulled back less than `minLengthDeg` (30°) = splash; catch line 12–25°. The stroke trace now also has the "up"
+  vector, so logged strokes can be replayed exactly. Checked in the Node simulation only; waiting for the next test.
 - Next: the user tests K1 with two phones → tune from the log → K2 (boat on calm water). Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

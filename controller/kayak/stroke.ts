@@ -58,11 +58,20 @@ export type DetectedStroke = {
   quality: number;
   /** One of the practice strokes after Ready (the phone is still learning the player's stroke size). */
   practice: boolean;
-  /** [ms from the catch, roll, twist, roll speed, twist speed, push, turn x, y, z] from before the catch to the exit. */
+  /** [ms from the catch, roll, twist, roll speed, twist speed, push, turn x, y, z, up x, y, z (×100)] before the catch to the exit. */
   trace: number[][];
 };
 
-type Point = { t: number; roll: number; twist: number; rollRate: number; twistRate: number; accel: number; rate: [number, number, number] };
+type Point = {
+  t: number;
+  roll: number;
+  twist: number;
+  rollRate: number;
+  twistRate: number;
+  accel: number;
+  rate: [number, number, number];
+  up: [number, number, number] | null;
+};
 
 const DEG = 180 / Math.PI;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -131,9 +140,10 @@ export class KayakStrokeDetector {
     return this.angle === null || this.neutral === null ? 0 : this.angle - this.neutral;
   }
 
-  /** Twist in degrees, + = left end forward (0 before Ready). */
+  /** Twist in degrees, + = left end forward (0 before Ready), within the limit shown on the big screen. */
   get twist(): number {
-    return this.neutral === null ? 0 : this.yaw;
+    const max = TUNING.kayak.stroke.twistMaxDeg;
+    return this.neutral === null ? 0 : Math.max(-max, Math.min(max, this.yaw));
   }
 
   /** Which blade is in the water right now. */
@@ -199,10 +209,9 @@ export class KayakStrokeDetector {
     }
     if (this.neutral === null) return null;
     this.yaw = (this.yaw + (twistRate * dt) / 1000) * Math.exp(-dt / cfg.twistCentreMs);
-    this.yaw = Math.max(-cfg.twistMaxDeg, Math.min(cfg.twistMaxDeg, this.yaw));
 
     const previous = this.recent.at(-1);
-    const point: Point = { t: s.t, roll: this.roll, twist: this.yaw, rollRate, twistRate, accel: s.accel ?? 0, rate: s.rate };
+    const point: Point = { t: s.t, roll: this.roll, twist: this.yaw, rollRate, twistRate, accel: s.accel ?? 0, rate: s.rate, up: s.up };
     this.recent.push(point);
     const keep = cfg.traceBeforeMs + cfg.maxStrokeMs + 200;
     while (this.recent.length > 0 && this.recent[0].t < s.t - keep) this.recent.shift();
@@ -240,7 +249,7 @@ export class KayakStrokeDetector {
     // The exit: the blade is out. Judge the stroke.
     this.water = null;
     const duration = s.t - w.catchAt;
-    if (w.maxDip < catchDeg + cfg.minExtraDipDeg || duration < cfg.minStrokeMs) return null; // a wobble, not a blade in the water
+    if (w.maxDip < cfg.bigDipDeg || duration < cfg.minStrokeMs) return null; // too small: only big strokes count
 
     const usual = this.usual;
     const pull = Math.max(0, w.reachMax - w.reachMin);
@@ -294,6 +303,7 @@ export class KayakStrokeDetector {
         Math.round(p.twistRate),
         Math.round(p.accel * 10) / 10,
         ...p.rate.map(Math.round),
+        ...(p.up ?? [0, 0, 0]).map((v) => Math.round(v * 100)),
       ]),
     };
   }

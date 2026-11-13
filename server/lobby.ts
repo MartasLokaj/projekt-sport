@@ -520,7 +520,7 @@ function cleanKayakStroke(msg: KayakStroke): KayakStroke | null {
   if (![msg.catchAt, msg.duration, msg.length, msg.lengthDeg, msg.dip, msg.power, msg.quality].every(Number.isFinite)) return null;
   if (msg.side !== 'left' && msg.side !== 'right') return null;
   const trace = Array.isArray(msg.trace)
-    ? msg.trace.slice(0, 200).filter((p) => Array.isArray(p) && p.length >= 3 && p.length <= 10 && p.every(Number.isFinite))
+    ? msg.trace.slice(0, 200).filter((p) => Array.isArray(p) && p.length >= 3 && p.length <= 14 && p.every(Number.isFinite))
     : [];
   return {
     kind: msg.kind === 'forward' ? 'forward' : 'splash',

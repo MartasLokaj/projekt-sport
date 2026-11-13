@@ -1463,18 +1463,22 @@ export const TUNING = {
        * level (kept between the two limits). Exit: when it comes back under `exitShare` of that.
        */
       catchShare: 0.4,
-      catchMinDeg: 7,
-      catchMaxDeg: 18,
+      catchMinDeg: 12,
+      catchMaxDeg: 25,
       exitShare: 0.5,
-      /** A blade "in the water" for less than this, or not this much deeper than the catch line, is only a wobble. */
-      minStrokeMs: 110,
-      minExtraDipDeg: 2,
+      /**
+       * Only big strokes count (user, 2026-11-13: "only with big strokes"). The end must go at least this deep
+       * (degrees below level) and the blade stay in the water at least this long; anything smaller is ignored
+       * completely (not even a splash).
+       */
+      bigDipDeg: 30,
+      minStrokeMs: 200,
       /** A blade held in the water longer than this ends the stroke anyway. */
       maxStrokeMs: 2500,
       /** The reach forward is looked for this long before the catch too (people start pulling as the blade goes in). */
       reachLookbackMs: 160,
-      /** Pulled back less than this (twist) it is a splash, not a stroke. */
-      minLengthDeg: 10,
+      /** A big dip pulled back less than this (twist, degrees) is a splash, not a stroke. */
+      minLengthDeg: 30,
       /** Quality 100 = at least this share of the player's usual length and usual dip. Below `splashBelowQuality` = splash. */
       fullLengthShare: 0.8,
       fullDipShare: 0.7,
@@ -1495,7 +1499,10 @@ export const TUNING = {
        */
       gravityBlendMs: 350,
       gravityBlendFusedMs: 90,
-      /** The twist creeps back to the middle over this long (the gyroscope drifts), and is never more than the limit. */
+      /**
+       * The twist creeps back to the middle over this long (the gyroscope drifts). Measuring has no limit; the paddle
+       * on the big screen shows at most `twistMaxDeg` (a cap here once hid the pull of hard strokes).
+       */
       twistCentreMs: 4000,
       twistMaxDeg: 100,
       /** Lying flatter than this (share of "up" along the phone's short edge) the stroke side cannot be read. */

@@ -122,7 +122,7 @@ export type KayakStroke = {
   clockError: number | null;
   /** true when "up" came from the combined orientation sensor, false when from gravity only. */
   fused: boolean;
-  /** Samples: [ms from the catch, roll, twist, roll speed, twist speed, push m/s², turn x, y, z]. */
+  /** Samples: [ms from the catch, roll, twist, roll speed, twist speed, push m/s², turn x, y, z, up x, y, z (×100)]. */
   trace: number[][];
 };
 
