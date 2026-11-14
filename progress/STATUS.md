@@ -1013,7 +1013,18 @@ body, round mitten hands, sturdier legs, chunky shoes).
 - **K2 + first river APPROVED by the user (2026-11-14): "Jede to dobře".** The log shows the test was one phone
   (front seat, "martas") plus Mac keys, 170 pairs on the river (139 in sync, median gap 70 ms), finish reached; real
   strokes: median power 63 %, length 81 %, 0.68 s in the water. **Two real phones in one boat still not tested.**
-  Next phase: the user chooses (asked 2026-11-14).
+  Next phase: the user chose **"Překážky na řece"** (obstacles on the river).
+- **River obstacles — built 2026-11-14, waiting for the user's test.** 7 green slalom gates (two poles 3.6 m apart,
+  go through downstream; crossing the gate's line outside the poles = missed, +5 s; poles turn grey when passed,
+  red when missed), 2 stretches of rapids (28 m, current 2.8× faster, white water, the boat is turned to and fro
+  and pushed sideways), an eddy behind each rock (pale rings: no current, extra drag, turns the boat towards the
+  nearer bank), medals by total time (gold ≤ 95 s, silver ≤ 115 s, bronze ≤ 140 s; `TUNING.kayak.run`). Rocks keep
+  out of the line through a gate. The timer shows run + penalties. **Red upstream gates were left out on purpose**
+  (told the user): turning the boat round takes ~14 single strokes today; they come with the back stroke (K6).
+  Small drops (waterfall steps) not built either.
+- Checked: Node (test "good crew": 84 s, 7/7 gates, 1 bump; sloppy crew: 106 s, 2 gates missed, 6 bumps) and the
+  browser with Mac keys (gate passed, gate missed +5 s, rapids, finish with medal). NOT checked: real phones; medal
+  times and rapids strength are first guesses.
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

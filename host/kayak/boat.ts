@@ -33,6 +33,8 @@ export class Boat {
   d = 0;
   private pushes: Push[] = [];
   private sinceBump = Infinity;
+  /** Seconds this boat has been moving (drives the shaking in rapids). */
+  private time = 0;
 
   /** Puts the boat on the centre line at s metres, pointing down the river, standing still. */
   place(river: River, s: number): void {
@@ -45,6 +47,7 @@ export class Boat {
     this.d = 0;
     this.pushes = [];
     this.sinceBump = Infinity;
+    this.time = 0;
   }
 
   /** Speed through the water along the boat (m/s). */
@@ -103,7 +106,32 @@ export class Boat {
     this.vx = f.x * forward + r.x * sideways;
     this.vz = f.z * forward + r.z * sideways;
 
+    const water = TUNING.kayak.river;
+    this.time += dt;
     const flow = river.flowAt(this.s);
+
+    // Rapids shake the boat: it is turned to and fro and pushed sideways (two wobbles that never repeat quite alike).
+    const rough = river.rapidAt(this.s);
+    if (rough > 0) {
+      const turnWobble = Math.sin(this.time * 4.7) * 0.6 + Math.sin(this.time * 7.9 + 1.3) * 0.4;
+      const sideWobble = Math.sin(this.time * 3.1 + 2) * 0.6 + Math.sin(this.time * 6.3) * 0.4;
+      this.heading += ((water.rapidTurnDeg * Math.PI) / 180) * turnWobble * rough * dt;
+      this.vx += r.x * water.rapidSide * sideWobble * rough * dt;
+      this.vz += r.z * water.rapidSide * sideWobble * rough * dt;
+    }
+
+    // An eddy (the calm spot behind a rock): no current, extra drag, and it turns the boat.
+    const eddy = river.eddyAt(this.x, this.z);
+    if (eddy) {
+      const less = 1 - water.eddyBackflow * eddy.depth;
+      flow.x *= less;
+      flow.z *= less;
+      const slow = Math.exp(-water.eddyDrag * eddy.depth * dt);
+      this.vx *= slow;
+      this.vz *= slow;
+      this.heading += ((water.eddyTurnDeg * Math.PI) / 180) * eddy.spin * eddy.depth * dt;
+    }
+
     this.x += (this.vx + flow.x) * dt;
     this.z += (this.vz + flow.z) * dt;
 

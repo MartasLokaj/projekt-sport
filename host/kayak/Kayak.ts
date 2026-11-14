@@ -3,13 +3,16 @@ import '../ui/kayak.css';
 import type { KayakPaddle, KayakStroke, PlayerInfo } from '../../shared/protocol.ts';
 import { TUNING } from '../../shared/tuning.ts';
 import { Boat, type Push } from './boat.ts';
-import { forwardOf, rightOf, River } from './river.ts';
+import { forwardOf, gateCrossing, rightOf, River } from './river.ts';
 import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 
 // Kayak: the river run (KAYAK.md, phases K2 + first graybox river). Two paddlers in one boat, one side each:
 // the front paddler paddles on the left (turns the boat right), the back paddler on the right (turns it left).
 // Both at once = straight and fast; one alone = a turn. The clock starts when the boat crosses the START line and
 // stops at the FINISH line. Banks and rocks bump and slow the boat; nothing ends the run.
+// On the way: slalom gates (go between the two green poles; a missed gate adds seconds), rapids (faster, white
+// water that shakes the boat) and eddies (the calm ring behind each rock, which slows and turns the boat).
+// The total time (run + penalties) earns a bronze, silver or gold medal.
 // Graybox look for now: plain water, banks, cone trees, rocks, a simple boat with two figures and their paddles,
 // which copy the phones live. Mac keys: A = front paddler's stroke, L = back paddler's, R or Enter = again.
 
@@ -33,6 +36,7 @@ type Pose = {
 };
 
 const SEAT_LABEL = ['FRONT · left', 'BACK · right'] as const;
+const GATE_COLOURS = { open: '#22b84a', passed: '#c9d6e2', missed: '#e03131' } as const;
 const STEP = 1 / 120;
 const RAD = Math.PI / 180;
 
@@ -108,6 +112,12 @@ export class Kayak {
   private alone = 0;
   private bumps = 0;
   private bob = 0;
+  /** Each gate: not reached yet, passed or missed; and the material of its poles (its colour shows the state). */
+  private gateStates: ('open' | 'passed' | 'missed')[] = [];
+  private readonly gateMaterials: THREE.MeshStandardMaterial[] = [];
+  /** Penalty seconds so far (missed gates). */
+  private penalty = 0;
+  private inRapids = false;
 
   constructor() {
     this.root = document.createElement('div');
@@ -121,7 +131,7 @@ export class Kayak {
     this.bigEl = el('div', 'kr-big', this.root);
     const seatsEl = el('div', 'kr-seats', this.root);
     for (let seat = 0; seat < 2; seat++) this.seatEls.push(el('div', 'kr-seat', seatsEl));
-    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · Mac: A front, L back, R again, T stroke test, Esc back');
+    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · go through the green gates · Mac: A front, L back, R again, T stroke test, Esc back');
     document.body.append(this.root);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -167,6 +177,10 @@ export class Kayak {
     this.startedAt = null;
     this.finishedMs = null;
     this.pairs = this.inSync = this.alone = this.bumps = 0;
+    this.penalty = 0;
+    this.inRapids = false;
+    this.gateStates = this.river.gates.map(() => 'open');
+    for (const material of this.gateMaterials) material.color.set(GATE_COLOURS.open);
     this.accumulator = 0;
     this.cameraHeading = this.boat.heading;
     this.flashEl.classList.remove('show');
@@ -242,6 +256,23 @@ export class Kayak {
     });
   }
 
+  /** Gates whose line the boat just crossed: between the poles = passed, outside = missed (penalty seconds). */
+  private judgeGates(was: { s: number; d: number }): void {
+    if (this.finishedMs !== null) return;
+    this.river.gates.forEach((gate, i) => {
+      if (this.gateStates[i] !== 'open') return;
+      const result = gateCrossing(gate, was, this.boat);
+      if (!result) return;
+      this.gateStates[i] = result;
+      this.gateMaterials[i].color.set(GATE_COLOURS[result]);
+      if (result === 'missed') {
+        const seconds = TUNING.kayak.river.missSeconds;
+        this.penalty += seconds;
+        this.flash(`Missed gate! +${seconds} s`, 'bump');
+      } else this.flash('Gate ✓', 'sync');
+    });
+  }
+
   private flash(text: string, kind: string): void {
     this.flashEl.textContent = text;
     this.flashEl.className = `kr-flash ${kind} show`;
@@ -262,16 +293,21 @@ export class Kayak {
     while (this.accumulator >= STEP) {
       this.accumulator -= STEP;
       const before = this.boat.s;
+      const was = { s: this.boat.s, d: this.boat.d };
       const bump = this.boat.step(STEP, this.river);
+      this.judgeGates(was);
       if (bump && this.finishedMs === null) {
         this.bumps++;
         this.flash(bump === 'rock' ? 'Rock!' : 'Bank!', 'bump');
       }
       if (this.startedAt === null && before < 0 && this.boat.s >= 0) this.startedAt = performance.now();
       if (this.startedAt !== null && this.finishedMs === null && this.boat.s >= this.river.length) {
-        this.finishedMs = performance.now() - this.startedAt;
+        this.finishedMs = performance.now() - this.startedAt + this.penalty * 1000;
       }
     }
+    const rough = this.river.rapidAt(this.boat.s) > 0;
+    if (rough && !this.inRapids && this.finishedMs === null) this.flash('Rapids! Hold on', 'bump');
+    this.inRapids = rough;
 
     this.updatePaddles(dt, now);
     this.bob += dt;
@@ -326,8 +362,12 @@ export class Kayak {
   private updateHud(now: number): void {
     if (now - this.flashAt > TUNING.kayak.run.flashMs) this.flashEl.classList.remove('show');
     const s = this.boat.s;
-    if (this.finishedMs === null && this.startedAt !== null) this.timerEl.textContent = formatTime(now - this.startedAt);
-    this.distanceEl.textContent = `${Math.max(0, Math.min(this.river.length, Math.round(s)))} / ${this.river.length} m`;
+    if (this.finishedMs === null && this.startedAt !== null) this.timerEl.textContent = formatTime(now - this.startedAt + this.penalty * 1000);
+    const passed = this.gateStates.filter((state) => state === 'passed').length;
+    const distance =
+      `${Math.max(0, Math.min(this.river.length, Math.round(s)))} / ${this.river.length} m · gates ${passed} / ${this.gateStates.length}` +
+      (this.penalty > 0 ? ` · +${this.penalty} s` : '');
+    if (this.distanceEl.textContent !== distance) this.distanceEl.textContent = distance;
 
     this.seats.forEach((player, seat) => {
       const pose = this.poses[seat];
@@ -349,7 +389,13 @@ export class Kayak {
     let big = '';
     if (this.finishedMs !== null) {
       const share = this.pairs ? Math.round((this.inSync / this.pairs) * 100) : 0;
-      big = `FINISH! ${formatTime(this.finishedMs)}\n${share} % in sync · ${this.alone} turn strokes · ${this.bumps} bumps\nEnter = again`;
+      const run = TUNING.kayak.run;
+      const seconds = this.finishedMs / 1000;
+      const medal = seconds <= run.goldSeconds ? '🥇 GOLD' : seconds <= run.silverSeconds ? '🥈 SILVER' : seconds <= run.bronzeSeconds ? '🥉 BRONZE' : 'No medal this time';
+      const next = seconds <= run.goldSeconds ? '' : ` (${seconds <= run.silverSeconds ? `gold under ${formatTime(run.goldSeconds * 1000)}` : seconds <= run.bronzeSeconds ? `silver under ${formatTime(run.silverSeconds * 1000)}` : `bronze under ${formatTime(run.bronzeSeconds * 1000)}`})`;
+      big =
+        `${medal} · ${formatTime(this.finishedMs)}${next}\n` +
+        `gates ${passed} / ${this.gateStates.length}${this.penalty > 0 ? ` (+${this.penalty} s)` : ''} · ${share} % in sync · ${this.bumps} bumps\nEnter = again`;
     } else if (this.startedAt === null) {
       const phones = this.seats.map((p, seat) => (p?.connected ? this.poses[seat] : null)).filter((p): p is Pose => p !== null);
       if (phones.some((p) => !p.ready)) big = 'Hold the phone like a paddle and press Ready';
@@ -459,6 +505,66 @@ export class Kayak {
       mesh.rotation.set(rock.s, rock.d, rock.r * 5);
       mesh.scale.y = 0.8;
       this.scene.add(mesh);
+    }
+
+    // Rapids: a pale, rough-looking stretch with many more streaks.
+    for (const rapid of river.rapids) {
+      const positions: number[] = [];
+      const indices: number[] = [];
+      for (let at = rapid.from, i = 0; at <= rapid.to + 1e-6; at += 1, i++) {
+        const p = river.at(at);
+        const side = rightOf(p.dir);
+        positions.push(p.x - side.x * p.half, 0.012, p.z - side.z * p.half, p.x + side.x * p.half, 0.012, p.z + side.z * p.half);
+        if (i > 0) indices.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      this.scene.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.32, depthWrite: false })));
+      const foam = new THREE.InstancedMesh(streak, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }), 150);
+      for (let i = 0; i < foam.count; i++) {
+        const p = river.at(rapid.from + random() * (rapid.to - rapid.from));
+        const side = rightOf(p.dir);
+        const d = (random() * 2 - 1) * (p.half - 0.4);
+        dummy.position.set(p.x + side.x * d, 0.03, p.z + side.z * d);
+        dummy.rotation.set(0, -p.dir + (random() - 0.5) * 0.9, 0);
+        dummy.scale.set(1.6, 1, 0.45 + random() * 0.5);
+        dummy.updateMatrix();
+        foam.setMatrixAt(i, dummy.matrix);
+      }
+      this.scene.add(foam);
+    }
+    dummy.scale.setScalar(1);
+
+    // Eddies: a pale ring on the water behind each rock.
+    const eddyMaterial = new THREE.MeshBasicMaterial({ color: '#e8fbff', transparent: true, opacity: 0.4, depthWrite: false });
+    for (const eddy of river.eddies) {
+      for (const [inner, outer] of [[0.35, 0.5], [0.72, 0.9]]) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(eddy.r * inner, eddy.r * outer, 28), eddyMaterial);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(eddy.x, 0.025, eddy.z);
+        this.scene.add(ring);
+      }
+    }
+
+    // Slalom gates: two poles with a bar across the top. Their colour shows open / passed / missed.
+    for (const gate of river.gates) {
+      const p = river.at(gate.s);
+      const material = new THREE.MeshStandardMaterial({ color: GATE_COLOURS.open, roughness: 0.6 });
+      this.gateMaterials.push(material);
+      const group = new THREE.Group();
+      const side = rightOf(p.dir);
+      group.position.set(p.x + side.x * gate.d, 0, p.z + side.z * gate.d);
+      group.rotation.y = -p.dir;
+      for (const end of [-1, 1]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.8, 10), material);
+        pole.position.set((end * gate.gap) / 2, 1.4, 0);
+        group.add(pole);
+      }
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(gate.gap + 0.2, 0.16, 0.16), material);
+      bar.position.y = 2.8;
+      group.add(bar);
+      this.scene.add(group);
     }
 
     // START and FINISH: two posts and a banner across the river.

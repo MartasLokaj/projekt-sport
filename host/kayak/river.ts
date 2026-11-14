@@ -17,6 +17,12 @@ export type RiverPoint = {
 };
 
 export type Rock = { s: number; d: number; x: number; z: number; r: number };
+/** A slalom gate: two poles `gap` apart, the middle between them at d. Go through downstream. */
+export type Gate = { s: number; d: number; gap: number };
+/** A stretch of rapids, from s to s. */
+export type Rapid = { from: number; to: number };
+/** The calm spot behind a rock: a circle. spin: +1 turns a boat in it to the right, -1 to the left. */
+export type Eddy = { x: number; z: number; r: number; spin: 1 | -1 };
 
 const STEP = 1;
 const RAD = Math.PI / 180;
@@ -45,6 +51,9 @@ export class River {
   readonly length: number;
   readonly points: RiverPoint[] = [];
   readonly rocks: Rock[] = [];
+  readonly gates: Gate[] = [];
+  readonly rapids: Rapid[] = [];
+  readonly eddies: Eddy[] = [];
   /** s of the first point (negative: the calm water before the start line). */
   readonly firstS: number;
 
@@ -96,14 +105,64 @@ export class River {
       z += f.z * STEP;
     }
 
+    // Gates first, so the rocks can keep clear of them.
+    let lastD = 0;
+    for (let at = cfg.gatesFrom; at < cfg.length - 14; at += cfg.gateEvery * between(0.85, 1.15)) {
+      const room = this.at(at).half - cfg.gateBankGap - cfg.gateGap / 2;
+      const d = Math.max(-room, Math.min(room, lastD + between(-cfg.gateShift, cfg.gateShift)));
+      this.gates.push({ s: at, d, gap: cfg.gateGap });
+      lastD = d;
+    }
+
     for (let at = cfg.rocksFrom; at < cfg.length - 12; at += cfg.rockEvery * between(0.7, 1.3)) {
-      const point = this.at(at);
+      // Not right at a gate: move on to the nearest free spot.
+      let spot = at;
+      const gate = this.gates.find((g) => Math.abs(g.s - spot) < cfg.rockGateClear);
+      if (gate) spot = gate.s + cfg.rockGateClear;
+      if (spot >= cfg.length - 12) break;
+      const point = this.at(spot);
       const r = between(cfg.rockRadiusMin, cfg.rockRadiusMax);
       const room = point.half - cfg.rockBankGap - r;
-      const d = between(-room, room);
+      let d = between(-room, room);
+      // Near a gate the rock stays out of the line through it, on the side where there is more room.
+      const near = this.gates.find((g) => Math.abs(g.s - spot) < cfg.rockGateNear);
+      if (near && Math.abs(d - near.d) < cfg.rockGateAside) {
+        d = near.d + (near.d > 0 ? -1 : 1) * cfg.rockGateAside;
+        if (Math.abs(d) > room) continue;
+      }
       const right = rightOf(point.dir);
-      this.rocks.push({ s: at, d, x: point.x + right.x * d, z: point.z + right.z * d, r });
+      const rock = { s: spot, d, x: point.x + right.x * d, z: point.z + right.z * d, r };
+      this.rocks.push(rock);
+      // The calm spot behind it. A boat caught in it is turned towards the nearer bank.
+      const f = forwardOf(point.dir);
+      const behind = r + cfg.eddyBehind;
+      this.eddies.push({ x: rock.x + f.x * behind, z: rock.z + f.z * behind, r: cfg.eddyRadius, spin: d >= 0 ? 1 : -1 });
     }
+
+    // Rapids: spread evenly over the river, never in the first quarter.
+    for (let i = 0; i < cfg.rapids; i++) {
+      const share = 0.3 + (0.6 * (i + between(0.2, 0.8))) / cfg.rapids;
+      const from = Math.min(cfg.length - cfg.rapidLength - 10, share * cfg.length);
+      this.rapids.push({ from, to: from + cfg.rapidLength });
+    }
+  }
+
+  /** How rough the water is at s: 0 = calm, 1 = in the middle of rapids (eases in and out over a few metres). */
+  rapidAt(s: number): number {
+    for (const rapid of this.rapids) {
+      if (s <= rapid.from || s >= rapid.to) continue;
+      return Math.min(1, (s - rapid.from) / 4, (rapid.to - s) / 4);
+    }
+    return 0;
+  }
+
+  /** The eddy at a spot: how deep in it the spot is (0 = outside .. 1 = its middle) and which way it turns. */
+  eddyAt(x: number, z: number): { depth: number; spin: 1 | -1 } | null {
+    for (const eddy of this.eddies) {
+      const distance = Math.hypot(x - eddy.x, z - eddy.z);
+      if (distance < eddy.r) return { depth: 1 - distance / eddy.r, spin: eddy.spin };
+    }
+    return null;
   }
 
   /** The river at s metres (between the stored points). */
@@ -138,7 +197,19 @@ export class River {
   flowAt(s: number): { x: number; z: number } {
     if (s < 0 || s > this.length) return { x: 0, z: 0 };
     const f = forwardOf(this.at(s).dir);
-    const speed = TUNING.kayak.river.flowSpeed;
+    const cfg = TUNING.kayak.river;
+    const speed = cfg.flowSpeed * (1 + (cfg.rapidFlowTimes - 1) * this.rapidAt(s));
     return { x: f.x * speed, z: f.z * speed };
   }
+}
+
+/**
+ * Did the boat just go past this gate's line downstream? 'passed' = between the poles, 'missed' = outside them,
+ * null = it has not crossed the line in this step. (s, d) before and after the step.
+ */
+export function gateCrossing(gate: Gate, before: { s: number; d: number }, after: { s: number; d: number }): 'passed' | 'missed' | null {
+  if (before.s >= gate.s || after.s < gate.s) return null;
+  const t = (gate.s - before.s) / (after.s - before.s);
+  const d = before.d + (after.d - before.d) * t;
+  return Math.abs(d - gate.d) <= gate.gap / 2 ? 'passed' : 'missed';
 }

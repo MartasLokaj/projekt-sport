@@ -1590,8 +1590,43 @@ export const TUNING = {
       rockRadiusMin: 0.7,
       rockRadiusMax: 1.25,
       rockBankGap: 1.6,
+      /** Rocks keep at least this far (along the river) from a gate, so a gate is never blocked. */
+      rockGateClear: 8,
+      /** A rock within `rockGateNear` metres (along the river) of a gate sits at least `rockGateAside` metres to the side of the gate's middle. */
+      rockGateNear: 24,
+      rockGateAside: 3.6,
       /** The current carries the boat this fast between start and finish (m/s). */
       flowSpeed: 0.7,
+      /**
+       * Slalom gates (green: go through downstream between the two poles): the first at `gatesFrom`, then about
+       * one every `gateEvery` metres; the poles are `gateGap` apart and at least `gateBankGap` from a bank; from one
+       * gate to the next the gap moves sideways by at most `gateShift` metres. A missed gate costs `missSeconds`.
+       */
+      gatesFrom: 34,
+      gateEvery: 38,
+      gateGap: 3.6,
+      gateBankGap: 1.2,
+      gateShift: 5.5,
+      missSeconds: 5,
+      /**
+       * Rapids: this many stretches, each this long. The current is `rapidFlowTimes` faster there and the boat is
+       * shaken: turned by up to `rapidTurnDeg` degrees per second and pushed sideways by up to `rapidSide` m/s².
+       */
+      rapids: 2,
+      rapidLength: 28,
+      rapidFlowTimes: 2.8,
+      rapidTurnDeg: 16,
+      rapidSide: 1.6,
+      /**
+       * Eddy: the calm spot behind each rock, a circle of this radius whose middle is this far behind the rock's
+       * edge. In it the current is gone (`eddyBackflow` > 1 = it even runs backwards in the middle), the boat is
+       * slowed (extra drag per second) and turned (degrees per second).
+       */
+      eddyRadius: 2.3,
+      eddyBehind: 1.7,
+      eddyBackflow: 1.3,
+      eddyDrag: 0.9,
+      eddyTurnDeg: 30,
     },
     /** The river screen (host/kayak/Kayak.ts). */
     run: {
@@ -1604,6 +1639,10 @@ export const TUNING = {
       cameraTurnShare: 0.55,
       /** "IN SYNC!" and the other flashes stay this long (milliseconds). */
       flashMs: 900,
+      /** Medals: the total time (run + penalties) in seconds must be at most this. */
+      goldSeconds: 95,
+      silverSeconds: 115,
+      bronzeSeconds: 140,
     },
     /** The K1 test screen on the big screen (host/kayak/StrokeLab.ts). */
     lab: {
