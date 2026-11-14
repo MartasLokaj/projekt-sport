@@ -1025,6 +1025,9 @@ body, round mitten hands, sturdier legs, chunky shoes).
 - Checked: Node (test "good crew": 84 s, 7/7 gates, 1 bump; sloppy crew: 106 s, 2 gates missed, 6 bumps) and the
   browser with Mac keys (gate passed, gate missed +5 s, rapids, finish with medal). NOT checked: real phones; medal
   times and rapids strength are first guesses.
+- **River obstacles APPROVED by the user (2026-11-14): "Je to dobré".** The log shows the test was again one
+  phone (front seat, "martas") plus the Mac keyboard for the back seat: 105 pairs in two rides (68 in sync), one
+  ride down to ~286 m. **Two real phones in one boat still not tested.** Next phase: waiting for the user's choice.
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 
