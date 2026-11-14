@@ -994,7 +994,11 @@ body, round mitten hands, sturdier legs, chunky shoes).
   (still logged); a stroke with no partner = alone = turn (front ↱ right, back ↰ left, purple on the timeline, count
   in the team line); TV lanes per seat; phone shows "FRONT · paddle on the LEFT only" / "BACK · … RIGHT only" (seat
   by join order, same as the TV), only its own blade; Mac keys A = front, L = back. Waiting for the test.
-- Next: the user tests K1 with two phones → tune from the log → K2 (boat on calm water). Open questions for later
+- **K1 APPROVED by the user (2026-11-14): "funguje to. Jdeme vytvářet dráhu"** (it works, let's build the track).
+  The user wants the river track next, so K2 (boat) and a first graybox river are proposed as one step: boat
+  physics + a river with banks, bends, rocks, start, finish and time; gates, rapids, eddies and the look stay for
+  later phases. Plan given to the user, waiting for their OK before building.
+- Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 
 ### Next (the user's plan, said 2026-11-11 for the next session)
