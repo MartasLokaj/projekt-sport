@@ -1535,6 +1535,76 @@ export const TUNING = {
        */
       syncWaitMs: 1600,
     },
+    /**
+     * The boat (host/kayak/boat.ts): simple 2D physics, metres and seconds. The front paddler's stroke (left side)
+     * pushes the boat forward and turns it right, the back paddler's (right side) forward and left.
+     */
+    boat: {
+      /** A full stroke (100 % length, 100 % power) adds this much speed (m/s) and turns the boat this much (degrees)… */
+      strokeSpeed: 1.25,
+      strokeTurnDeg: 13,
+      /** …spread over this long (seconds), so the boat surges instead of jumping. */
+      pushSeconds: 0.45,
+      /** How a stroke's size is counted: length (percent of the player's usual) kept within these, and power 0 % still gives this share. */
+      minLengthShare: 0.3,
+      maxLengthShare: 1.3,
+      powerFloor: 0.5,
+      /** An in-sync pair: the two turns cancel out exactly and the boat gets this much extra speed (m/s) for full strokes. */
+      syncBonusSpeed: 0.7,
+      /** The water slows the boat: forwards gently, sideways strongly (per second). */
+      drag: 0.55,
+      sideDrag: 3.5,
+      /** The boat is this big for bumping into things (a circle, metres). */
+      radius: 0.75,
+      /** Hitting a bank or a rock: how bouncy it is (0..1), the share of speed kept, and how much a bank straightens the boat (0..1). */
+      bounce: 0.3,
+      bumpKeepSpeed: 0.55,
+      bankStraighten: 0.3,
+      /** A bump counts again only after this long (seconds), so scraping along a bank is one bump. */
+      bumpCooldown: 0.8,
+    },
+    /** The river (host/kayak/river.ts), made from the seed: the same river every time for the same seed. Metres. */
+    river: {
+      seed: 11,
+      /** From the START line to the FINISH line. */
+      length: 300,
+      /** Calm water before the start line (the boat starts this far back) and after the finish. */
+      startPad: 14,
+      endPad: 45,
+      /** Half of the river's width: between these, changing slowly. */
+      halfWidthMin: 6,
+      halfWidthMax: 8.5,
+      /** Straight for this long after the start, then bends: each turns this many degrees over this many metres, with straights between. */
+      firstStraight: 30,
+      bendDegMin: 18,
+      bendDegMax: 50,
+      bendLengthMin: 24,
+      bendLengthMax: 42,
+      straightMin: 10,
+      straightMax: 28,
+      /** The river never points more than this far from its first direction (degrees). */
+      maxDirDeg: 65,
+      /** Rocks: none before `rocksFrom`, then about one every `rockEvery` metres, this big (radius), this far from the banks at least. */
+      rocksFrom: 55,
+      rockEvery: 34,
+      rockRadiusMin: 0.7,
+      rockRadiusMax: 1.25,
+      rockBankGap: 1.6,
+      /** The current carries the boat this fast between start and finish (m/s). */
+      flowSpeed: 0.7,
+    },
+    /** The river screen (host/kayak/Kayak.ts). */
+    run: {
+      /** Camera: this far behind and above the boat, looking this far ahead of it; how quickly it follows (per second). */
+      cameraBack: 8.5,
+      cameraHeight: 5,
+      cameraAhead: 5,
+      cameraFollow: 3,
+      /** The camera turns with the boat only this much (0 = always looks down the river, 1 = always behind the boat). */
+      cameraTurnShare: 0.55,
+      /** "IN SYNC!" and the other flashes stay this long (milliseconds). */
+      flashMs: 900,
+    },
     /** The K1 test screen on the big screen (host/kayak/StrokeLab.ts). */
     lab: {
       /** How many seconds of strokes the timeline shows. */

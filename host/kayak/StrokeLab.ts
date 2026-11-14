@@ -111,7 +111,7 @@ export class StrokeLab {
       'p',
       '',
       head,
-      'Green = both at once (straight) · purple = one alone (turns) · taller = more power · wider = longer · ring = splash. Mac keys: A front, L back.',
+      'Green = both at once (straight) · purple = one alone (turns) · taller = more power · wider = longer · ring = splash. Mac keys: A front, L back, T = the river.',
     );
     this.verdictEl = el('div', 'kayak-verdict', this.root);
     this.canvas = document.createElement('canvas');

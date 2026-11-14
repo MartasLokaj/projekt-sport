@@ -9,6 +9,7 @@ import { Curling } from './curling/Curling.ts';
 import { Ski } from './ski/Ski.ts';
 import { Lab } from './lab/Lab.ts';
 import { StrokeLab } from './kayak/StrokeLab.ts';
+import { Kayak } from './kayak/Kayak.ts';
 import { Flash } from './ui/transition.ts';
 import { sound, type MusicName } from './audio/sound.ts';
 import { Podium, type PodiumShow } from './results/Podium.ts';
@@ -466,11 +467,32 @@ setup.onStart = (values) => {
   }
 };
 
-// Kayak (KAYAK.md, phase K1): K in the lobby opens the stroke test (two paddles and a timeline). Phones become
-// paddles (the server's kayak mode); Esc or K goes back to the cube. No cube side yet (that is phase K12).
+// Kayak (KAYAK.md): K in the lobby opens the river run (two paddlers in one boat); T switches to the stroke test
+// (two paddles and a timeline) and back. Phones become paddles (the server's kayak mode); Esc or K goes back to
+// the cube. No cube side yet (that is phase K12).
 const kayakLab = new StrokeLab();
 kayakLab.onPair = (entry) => send({ type: 'kayak_log', entry });
+let kayak: Kayak | null = null;
 let kayakOpen = false;
+let kayakView: 'river' | 'lab' = 'river';
+
+function showKayakView(view: 'river' | 'lab'): void {
+  kayakView = view;
+  if (view === 'river') {
+    kayakLab.stop();
+    if (!kayak) {
+      kayak = new Kayak();
+      kayak.onPair = (entry) => send({ type: 'kayak_log', entry });
+      if (import.meta.env.DEV) Object.assign(window, { kayak }); // for debugging in the browser console
+    }
+    kayak.setPlayers(players);
+    kayak.start();
+  } else {
+    kayak?.stop();
+    kayakLab.setPlayers(players);
+    kayakLab.start();
+  }
+}
 
 function showKayak(on: boolean): void {
   if (on === kayakOpen) return;
@@ -478,10 +500,10 @@ function showKayak(on: boolean): void {
   if (on) {
     lobbyScreen.hidden = true;
     hub?.stop();
-    kayakLab.setPlayers(players);
-    kayakLab.start();
+    showKayakView('river');
   } else {
     kayakLab.stop();
+    kayak?.stop();
     lobbyScreen.hidden = false;
     hub?.start();
   }
@@ -550,6 +572,7 @@ function connect(): void {
       lab.setPlayers(players);
       ski?.setPlayers(players);
       kayakLab.setPlayers(players);
+      kayak?.setPlayers(players);
       if (!badmintonScreen.hidden) badminton?.setPlayers(badmintonPlayers());
       labEmpty.hidden = players.length > 0;
     } else if (msg.type === 'game_state') void onGameState(msg);
@@ -570,10 +593,14 @@ function connect(): void {
     else if (msg.type === 'ski_state') showSki(msg.on);
     else if (msg.type === 'kayak_state') showKayak(msg.on);
     else if (msg.type === 'player_kayak_stroke') {
-      if (kayakOpen) kayakLab.onStroke(msg);
+      if (!kayakOpen) return;
+      if (kayakView === 'river') kayak?.onStroke(msg);
+      else kayakLab.onStroke(msg);
     }
     else if (msg.type === 'player_kayak_paddle') {
-      if (kayakOpen) kayakLab.onPaddle(msg);
+      if (!kayakOpen) return;
+      if (kayakView === 'river') kayak?.onPaddle(msg);
+      else kayakLab.onPaddle(msg);
     }
     else if (msg.type === 'player_ski_steer') {
       if (skiOpen) ski?.onPhoneSteer(msg.playerId, msg.steer, msg.roll, msg.ready, msg.tuck, msg.jump);
@@ -756,8 +783,10 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' || key === 'k') send({ type: 'kayak_mode', on: false });
     // Strokes without phones: A = front paddler (left side), L = back paddler (right side).
     else if (e.repeat) return;
-    else if (key === 'a') kayakLab.keyStroke(0);
-    else if (key === 'l') kayakLab.keyStroke(1);
+    else if (key === 't') showKayakView(kayakView === 'river' ? 'lab' : 'river');
+    else if (kayakView === 'river' && (key === 'r' || e.key === 'Enter')) kayak?.restart();
+    else if (key === 'a') (kayakView === 'river' ? kayak : kayakLab)?.keyStroke(0);
+    else if (key === 'l') (kayakView === 'river' ? kayak : kayakLab)?.keyStroke(1);
     return;
   }
   if (onTitle && !playing && !labOpen) {

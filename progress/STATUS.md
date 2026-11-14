@@ -998,6 +998,18 @@ body, round mitten hands, sturdier legs, chunky shoes).
   The user wants the river track next, so K2 (boat) and a first graybox river are proposed as one step: boat
   physics + a river with banks, bends, rocks, start, finish and time; gates, rapids, eddies and the look stay for
   later phases. Plan given to the user, waiting for their OK before building.
+- **K2 + first graybox river — built 2026-11-14 (user: "Ano, postav to"), waiting for the test on two phones.**
+  K in the lobby now opens the river (`host/kayak/Kayak.ts`); T switches to the K1 stroke test and back. Boat
+  (`boat.ts`): a full stroke = +1.25 m/s and 13° away from that paddler's side, handed out over 0.45 s; an in-sync
+  pair takes back both turns exactly and adds 0.7 m/s; drag 0.55/s, strong sideways drag; banks and rocks bounce
+  and keep 55 % of the speed. River (`river.ts`, seed 11): 300 m, bends 18–50°, half-width 6–8.5 m, 7 rocks, current
+  0.7 m/s, calm pools before START and after FINISH. The clock runs from crossing START to FINISH; the finish shows
+  time, % in sync, turn strokes, bumps. Practice strokes do not move the boat; splashes do nothing. Paddles of the
+  two simple figures copy the phones (each on its own side). No server or phone changes.
+- Checked: Node (in sync stays straight at ~4 m/s, alone turns 13° per stroke, a test "good crew" does the river
+  in ~80 s with 3 rock bumps, a sloppy one ~100 s; drifting alone reaches the finish, banks never trap the boat) and
+  the browser with Mac keys (start, sync flash, turn, finish, T, Esc). **NOT checked: real phones**, so stroke
+  speed/turn numbers are first guesses. Not in yet: gates, rapids, drops, eddies, medals, look (later phases).
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

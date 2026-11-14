@@ -23,7 +23,7 @@ v minigolfu, obrazovky s výsledky, dotažení editoru postavičky, nastavení a
 | Editor postavičky na telefonu (fáze 5) | **60 %** | Kroky 1–2 fungují (živé úpravy, ukládání). Chybí kroky 3–4. |
 | Doladění (fáze 6: nastavení, návod, test s přáteli) | **10 %** | Titulní menu, návod a ztlumení (M) jsou, zbytek ne. |
 | Lyžování (nová hra, SKI.md) | **65 %** | Řízení, trať, rozdvojení a závod proti počítači schváleny (více mobilů zatím nevyzkoušeno). Vzhled S3: osvětlení „zlaté ráno“ vybráno, hory, jedle, skály a lyžařské oblečení postaveny, čekají na tvůj pohled. Chybí efekty a zvuky (S4), strana kostky (S5). |
-| Kajak (nová hra, KAYAK.md) | **12 %** | Fáze K1 z 12 **schválena**: telefon jako pádlo pozná skutečný velký záběr, přední hráč pádluje vlevo, zadní vpravo, TV ukazuje sehranost (spolu = rovně, sám = zatáčí). Další: loď a první dráha (řeka). |
+| Kajak (nová hra, KAYAK.md) | **25 %** | K1 schválena (skutečný záběr pádlem, přední vlevo, zadní vpravo). **Loď a první řeka (300 m, zatáčky, kameny, proud, start, cíl, čas) postaveny, čekají na test na telefonech.** Chybí branky, peřeje, medaile, vzhled, strana kostky. |
 | Ověření 60 snímků/s na MacBooku Air | **0 %** | Nikdy neměřeno na skutečném MacBooku Air. |
 
 ---
