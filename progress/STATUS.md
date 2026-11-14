@@ -1010,6 +1010,10 @@ body, round mitten hands, sturdier legs, chunky shoes).
   in ~80 s with 3 rock bumps, a sloppy one ~100 s; drifting alone reaches the finish, banks never trap the boat) and
   the browser with Mac keys (start, sync flash, turn, finish, T, Esc). **NOT checked: real phones**, so stroke
   speed/turn numbers are first guesses. Not in yet: gates, rapids, drops, eddies, medals, look (later phases).
+- **K2 + first river APPROVED by the user (2026-11-14): "Jede to dobře".** The log shows the test was one phone
+  (front seat, "martas") plus Mac keys, 170 pairs on the river (139 in sync, median gap 70 ms), finish reached; real
+  strokes: median power 63 %, length 81 %, 0.68 s in the water. **Two real phones in one boat still not tested.**
+  Next phase: the user chooses (asked 2026-11-14).
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 
