@@ -460,6 +460,9 @@ function connect(): void {
         kayakOpen = msg.on;
         renderKayak();
         break;
+      case 'kayak_cue':
+        kayak.onCue(msg.cue);
+        break;
       case 'ski_cue':
         ski.onCue(msg.cue, msg.time, msg.place);
         break;

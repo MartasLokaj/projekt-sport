@@ -1644,6 +1644,31 @@ export const TUNING = {
       silverSeconds: 115,
       bronzeSeconds: 140,
     },
+    /** Feeling the partner on the phone (K4): vibrations in milliseconds (a list = buzz, pause, buzz…). Android only. */
+    feel: {
+      /** The partner's blade went into the water: a short tick. */
+      partner: [15],
+      /** An in-sync pair. */
+      sync: [50],
+      /** A bump into a rock or a bank: rough. */
+      bump: [90, 50, 90],
+      /** The boost starting. */
+      boost: [40, 30, 40, 30, 160],
+      /** The phone's screen also flashes for this long (milliseconds), for phones that cannot vibrate. */
+      flashMs: 180,
+    },
+    /** The sync meter and the boost (K5). */
+    boost: {
+      /** This many in-sync pairs in a row fill the meter. */
+      pairsToFill: 6,
+      /** An out-of-sync pair takes this many pairs' worth back. A stroke alone (steering) changes nothing. */
+      apartCost: 2,
+      /** The boost: this long (seconds), this much extra push forward (m/s every second). */
+      seconds: 4,
+      accel: 1.3,
+      /** The camera's view widens by this many degrees during the boost. */
+      fovAdd: 9,
+    },
     /** The K1 test screen on the big screen (host/kayak/StrokeLab.ts). */
     lab: {
       /** How many seconds of strokes the timeline shows. */

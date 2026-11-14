@@ -1,4 +1,4 @@
-import type { ClientMessage } from '../../shared/protocol.ts';
+import type { ClientMessage, KayakCue } from '../../shared/protocol.ts';
 import { TUNING } from '../../shared/tuning.ts';
 import { KayakStrokeDetector } from './stroke.ts';
 
@@ -19,6 +19,8 @@ export type KayakScreen = {
   /** This player's seat: 0 = front (paddles on the left), 1 = back (on the right), null = no seat (3rd player on). */
   setSeat: (seat: 0 | 1 | null) => void;
   onClockPong: (t: number, server: number) => void;
+  /** The partner's blade went in, an in-sync pair, a bump, the boost: the phone vibrates and flashes. */
+  onCue: (cue: KayakCue) => void;
 };
 
 /** The phone's clock in milliseconds since 1970, with sub-millisecond steps. */
@@ -57,6 +59,10 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
   let shownPractice = -1;
   let seat: 0 | 1 | null = null;
   const seatEl = document.getElementById('kayak-seat')!;
+  const flashEl = document.getElementById('kayak-flash')!;
+  let flashTimer: number | undefined;
+  /** Whether a blade was in the water at the last sample (to catch the moment it goes in). */
+  let wasWet = false;
 
   // ---------- Clock sync ----------
   // offset = server clock − phone clock, from the answer that came back fastest (least Wi-Fi jitter).
@@ -177,6 +183,10 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
     const accel = a && a.x !== null && a.y !== null && a.z !== null ? Math.hypot(a.x, a.y, a.z) : null;
     // rotationRate: beta turns around x, gamma around y, alpha around z.
     const stroke = detector.sample({ t, rate: [r.beta, r.gamma, r.alpha], up, fused, accel });
+    // The moment the blade goes in: the partner's phone ticks, so they feel this rhythm without looking.
+    const wetNow = detector.inWater !== null;
+    if (wetNow && !wasWet && seat !== null) send({ type: 'kayak_catch' });
+    wasWet = wetNow;
 
     const now = performance.now();
     if (now - lastSent >= cfg.paddleSendMs) sendPaddle();
@@ -243,6 +253,7 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
         startSync();
         applyTurn();
         detector.reset();
+        wasWet = false;
         strokes = 0;
         lastEl.textContent = noteEl.textContent = '';
         render();
@@ -258,6 +269,13 @@ export function initKayakScreen(send: (msg: ClientMessage) => void): KayakScreen
     },
     setSensitivity(percent) {
       detector.playerSensitivity = percent / 100;
+    },
+    onCue(cue) {
+      if (!open) return;
+      buzz([...TUNING.kayak.feel[cue]]);
+      flashEl.className = `${cue} show`;
+      clearTimeout(flashTimer);
+      flashTimer = window.setTimeout(() => flashEl.classList.remove('show'), TUNING.kayak.feel.flashMs);
     },
     onClockPong(t, server) {
       if (!open) return;

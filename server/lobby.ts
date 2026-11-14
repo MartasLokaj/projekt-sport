@@ -18,6 +18,7 @@ import {
   type PlayerInfo,
   type ServerMessage,
   type Stroke,
+  KAYAK_CUES,
   SKI_CUES,
 } from '../shared/protocol.ts';
 import { DEFAULT_LOOK, sanitizeLook, type AvatarLook } from '../shared/avatar.ts';
@@ -304,6 +305,21 @@ export class Lobby {
           ready: msg.ready === true,
           practiceLeft: Number.isFinite(msg.practiceLeft) ? clamp(Math.round(msg.practiceLeft), 0, 20) : 0,
         });
+        return;
+      }
+      case 'kayak_catch': {
+        // Straight to the partner's phone (the other of the two kayak seats, by join order), no detour.
+        const seat = this.seatOf(ws);
+        if (!seat || !this.kayak) return;
+        const crew = [...this.seats.values()].slice(0, 2);
+        const partner = crew.find((s) => s.id !== seat.id);
+        if (crew.includes(seat) && partner?.socket) send(partner.socket, { type: 'kayak_cue', cue: 'partner' });
+        return;
+      }
+      case 'kayak_cue': {
+        if (!this.hosts.has(ws) || !this.kayak || !(KAYAK_CUES as readonly string[]).includes(msg.cue)) return;
+        const socket = this.seats.get(msg.playerId)?.socket;
+        if (socket) send(socket, { type: 'kayak_cue', cue: msg.cue });
         return;
       }
       case 'kayak_log': {

@@ -1,6 +1,6 @@
 # Project status — read this first in a new chat
 
-Last updated: 2026-11-13. Read `CLAUDE.md` and `SPEC.md` too (SPEC is the source of truth; this file is the
+Last updated: 2026-11-14. Read `CLAUDE.md` and `SPEC.md` too (SPEC is the source of truth; this file is the
 running log of where we are, what the user decided, and what comes next).
 Short overview for the user (in Czech: % done, what is missing, optimisation ideas): `progress/OVERVIEW.md` — keep it
 up to date too.
@@ -1028,6 +1028,19 @@ body, round mitten hands, sturdier legs, chunky shoes).
 - **River obstacles APPROVED by the user (2026-11-14): "Je to dobré".** The log shows the test was again one
   phone (front seat, "martas") plus the Mac keyboard for the back seat: 105 pairs in two rides (68 in sync), one
   ride down to ~286 m. **Two real phones in one boat still not tested.** Next phase: waiting for the user's choice.
+- User chose **"Cítit parťáka"** (K4 + K5) as the next step.
+- **K4 Feel your partner + K5 sync meter and boost — built 2026-11-14, waiting for the user's test.** Phone sends
+  `kayak_catch` the moment its blade goes in; the server passes it straight to the partner's phone as
+  `kayak_cue 'partner'` (a 15 ms tick). The host sends `kayak_cue` `sync` (in-sync pair), `bump` (rock/bank) and
+  `boost` to both phones. Each cue vibrates (Android only; iPhone cannot vibrate from a web page) and flashes the
+  phone's screen in a colour. Sync meter under the clock on the TV: 6 in-sync pairs in a row fill it
+  (`TUNING.kayak.boost`), an out-of-sync pair takes 2 back, a stroke alone (steering) changes nothing; full = 4 s
+  boost (+1.3 m/s² push, wider camera view, "BOOST!"), then the meter starts again. Finish shows best streak and
+  boosts. Vibration patterns in `TUNING.kayak.feel`. Server code changed (restart done, new room code).
+- Checked: Node (boost adds ~1.7 m/s at its peak, ~7 m gained; server routing: partner tick only between the two
+  kayak seats, host cues only from the host) and the browser with keys (meter fills, boost on the 6th pair, apart
+  −2, alone no change). **NOT checked: real phones — whether the tick arrives fast enough to feel as rhythm, and
+  whether the user's phones vibrate at all.** No sound for the boost yet (K9).
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

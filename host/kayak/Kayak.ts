@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import '../ui/kayak.css';
-import type { KayakPaddle, KayakStroke, PlayerInfo } from '../../shared/protocol.ts';
+import type { KayakCue, KayakPaddle, KayakStroke, PlayerInfo } from '../../shared/protocol.ts';
 import { TUNING } from '../../shared/tuning.ts';
 import { Boat, type Push } from './boat.ts';
 import { forwardOf, gateCrossing, rightOf, River } from './river.ts';
@@ -13,6 +13,9 @@ import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 // On the way: slalom gates (go between the two green poles; a missed gate adds seconds), rapids (faster, white
 // water that shakes the boat) and eddies (the calm ring behind each rock, which slows and turns the boat).
 // The total time (run + penalties) earns a bronze, silver or gold medal.
+// Feel (K4): both phones buzz on an in-sync pair, on a bump and when the boost starts (`onCue`).
+// Sync meter (K5): in-sync pairs in a row fill it, an out-of-sync pair takes some back, a stroke alone (steering)
+// changes nothing; a full meter = a few seconds of boost.
 // Graybox look for now: plain water, banks, cone trees, rocks, a simple boat with two figures and their paddles,
 // which copy the phones live. Mac keys: A = front paddler's stroke, L = back paddler's, R or Enter = again.
 
@@ -80,12 +83,17 @@ function bannerTexture(text: string, background: string): THREE.CanvasTexture {
 export class Kayak {
   /** Called with every judged pair, for the log (logs/kayak-strokes.jsonl). */
   onPair: ((entry: Record<string, unknown>) => void) | null = null;
+  /** Called to make a player's phone buzz. */
+  onCue: ((playerId: string, cue: KayakCue) => void) | null = null;
 
   private readonly root: HTMLElement;
   private readonly timerEl: HTMLElement;
   private readonly distanceEl: HTMLElement;
   private readonly bigEl: HTMLElement;
   private readonly flashEl: HTMLElement;
+  private readonly meterEl: HTMLElement;
+  private readonly meterFillEl: HTMLElement;
+  private readonly meterTextEl: HTMLElement;
   private readonly seatEls: HTMLElement[] = [];
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -118,6 +126,11 @@ export class Kayak {
   /** Penalty seconds so far (missed gates). */
   private penalty = 0;
   private inRapids = false;
+  /** The sync meter, 0 to 1; full starts the boost. */
+  private meter = 0;
+  private boosts = 0;
+  private bestStreak = 0;
+  private streak = 0;
 
   constructor() {
     this.root = document.createElement('div');
@@ -127,11 +140,14 @@ export class Kayak {
     const top = el('div', 'kr-top', this.root);
     this.timerEl = el('div', 'kr-timer', top, '0:00.0');
     this.distanceEl = el('div', 'kr-distance', top);
+    this.meterEl = el('div', 'kr-meter', top);
+    this.meterFillEl = el('div', 'kr-meter-fill', this.meterEl);
+    this.meterTextEl = el('div', 'kr-meter-text', this.meterEl, 'SYNC');
     this.flashEl = el('div', 'kr-flash', this.root);
     this.bigEl = el('div', 'kr-big', this.root);
     const seatsEl = el('div', 'kr-seats', this.root);
     for (let seat = 0; seat < 2; seat++) this.seatEls.push(el('div', 'kr-seat', seatsEl));
-    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · go through the green gates · Mac: A front, L back, R again, T stroke test, Esc back');
+    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · go through the green gates · fill the SYNC meter for a boost · Mac: A front, L back, R again, T stroke test, Esc back');
     document.body.append(this.root);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -179,6 +195,7 @@ export class Kayak {
     this.pairs = this.inSync = this.alone = this.bumps = 0;
     this.penalty = 0;
     this.inRapids = false;
+    this.meter = this.boosts = this.streak = this.bestStreak = 0;
     this.gateStates = this.river.gates.map(() => 'open');
     for (const material of this.gateMaterials) material.color.set(GATE_COLOURS.open);
     this.accumulator = 0;
@@ -244,7 +261,15 @@ export class Kayak {
       this.inSync++;
       this.boat.inSync(pair.front.push, pair.back.push);
       this.flash(`IN SYNC! · ${ms} ms`, 'sync');
-    } else this.flash(`Out of sync · ${ms} ms`, 'apart');
+      this.cue('sync');
+      this.streak++;
+      this.bestStreak = Math.max(this.bestStreak, this.streak);
+      this.fillMeter(1);
+    } else {
+      this.flash(`Out of sync · ${ms} ms`, 'apart');
+      this.streak = 0;
+      this.fillMeter(-TUNING.kayak.boost.apartCost);
+    }
     this.onPair?.({
       t: Math.round(pair.front.at),
       front: this.seats[0]?.name ?? 'keyboard',
@@ -254,6 +279,23 @@ export class Kayak {
       river: Math.round(this.boat.s),
       windowMs: TUNING.kayak.sync.windowMs,
     });
+  }
+
+  /** Moves the sync meter by so many pairs' worth; a full meter starts the boost and empties. */
+  private fillMeter(pairs: number): void {
+    if (this.boat.boostLeft > 0) return; // the meter rests while the boost runs
+    this.meter = Math.max(0, Math.min(1, this.meter + pairs / TUNING.kayak.boost.pairsToFill));
+    if (this.meter < 1 - 1e-6) return;
+    this.meter = 0;
+    this.boosts++;
+    this.boat.boost();
+    this.flash('BOOST!', 'boost');
+    this.cue('boost');
+  }
+
+  /** Makes both paddlers' phones buzz. */
+  private cue(cue: KayakCue): void {
+    for (const player of this.seats) if (player) this.onCue?.(player.id, cue);
   }
 
   /** Gates whose line the boat just crossed: between the poles = passed, outside = missed (penalty seconds). */
@@ -299,6 +341,7 @@ export class Kayak {
       if (bump && this.finishedMs === null) {
         this.bumps++;
         this.flash(bump === 'rock' ? 'Rock!' : 'Bank!', 'bump');
+        this.cue('bump');
       }
       if (this.startedAt === null && before < 0 && this.boat.s >= 0) this.startedAt = performance.now();
       if (this.startedAt !== null && this.finishedMs === null && this.boat.s >= this.river.length) {
@@ -355,6 +398,11 @@ export class Kayak {
     delta = Math.atan2(Math.sin(delta), Math.cos(delta));
     this.cameraHeading += snap ? delta : delta * (1 - Math.exp(-cfg.cameraFollow * dt));
     const f = forwardOf(this.cameraHeading);
+    const fov = 55 + (this.boat.boostLeft > 0 ? TUNING.kayak.boost.fovAdd : 0);
+    if (Math.abs(this.camera.fov - fov) > 0.05) {
+      this.camera.fov += snap ? fov - this.camera.fov : (fov - this.camera.fov) * (1 - Math.exp(-4 * dt));
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.position.set(this.boat.x - f.x * cfg.cameraBack, cfg.cameraHeight, this.boat.z - f.z * cfg.cameraBack);
     this.camera.lookAt(this.boat.x + f.x * cfg.cameraAhead, 0.6, this.boat.z + f.z * cfg.cameraAhead);
   }
@@ -368,6 +416,13 @@ export class Kayak {
       `${Math.max(0, Math.min(this.river.length, Math.round(s)))} / ${this.river.length} m · gates ${passed} / ${this.gateStates.length}` +
       (this.penalty > 0 ? ` · +${this.penalty} s` : '');
     if (this.distanceEl.textContent !== distance) this.distanceEl.textContent = distance;
+
+    const boosting = this.boat.boostLeft > 0 && this.finishedMs === null;
+    const fill = boosting ? this.boat.boostLeft / TUNING.kayak.boost.seconds : this.meter;
+    this.meterFillEl.style.width = `${Math.round(fill * 100)}%`;
+    this.meterEl.classList.toggle('boost', boosting);
+    const meterText = boosting ? 'BOOST!' : 'SYNC';
+    if (this.meterTextEl.textContent !== meterText) this.meterTextEl.textContent = meterText;
 
     this.seats.forEach((player, seat) => {
       const pose = this.poses[seat];
@@ -395,7 +450,7 @@ export class Kayak {
       const next = seconds <= run.goldSeconds ? '' : ` (${seconds <= run.silverSeconds ? `gold under ${formatTime(run.goldSeconds * 1000)}` : seconds <= run.bronzeSeconds ? `silver under ${formatTime(run.silverSeconds * 1000)}` : `bronze under ${formatTime(run.bronzeSeconds * 1000)}`})`;
       big =
         `${medal} · ${formatTime(this.finishedMs)}${next}\n` +
-        `gates ${passed} / ${this.gateStates.length}${this.penalty > 0 ? ` (+${this.penalty} s)` : ''} · ${share} % in sync · ${this.bumps} bumps\nEnter = again`;
+        `gates ${passed} / ${this.gateStates.length}${this.penalty > 0 ? ` (+${this.penalty} s)` : ''} · ${share} % in sync · best streak ${this.bestStreak} · ${this.boosts} ${this.boosts === 1 ? 'boost' : 'boosts'} · ${this.bumps} bumps\nEnter = again`;
     } else if (this.startedAt === null) {
       const phones = this.seats.map((p, seat) => (p?.connected ? this.poses[seat] : null)).filter((p): p is Pose => p !== null);
       if (phones.some((p) => !p.ready)) big = 'Hold the phone like a paddle and press Ready';

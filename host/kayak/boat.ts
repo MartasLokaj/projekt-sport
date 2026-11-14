@@ -35,6 +35,13 @@ export class Boat {
   private sinceBump = Infinity;
   /** Seconds this boat has been moving (drives the shaking in rapids). */
   private time = 0;
+  /** Seconds of boost left (extra push forward). */
+  boostLeft = 0;
+
+  /** Starts the boost: an extra push forward for a few seconds. */
+  boost(): void {
+    this.boostLeft = TUNING.kayak.boost.seconds;
+  }
 
   /** Puts the boat on the centre line at s metres, pointing down the river, standing still. */
   place(river: River, s: number): void {
@@ -48,6 +55,7 @@ export class Boat {
     this.pushes = [];
     this.sinceBump = Infinity;
     this.time = 0;
+    this.boostLeft = 0;
   }
 
   /** Speed through the water along the boat (m/s). */
@@ -97,6 +105,10 @@ export class Boat {
       push.left -= dt;
     }
     this.pushes = this.pushes.filter((push) => push.left > 0);
+    if (this.boostLeft > 0) {
+      gain += TUNING.kayak.boost.accel * Math.min(dt, this.boostLeft);
+      this.boostLeft -= dt;
+    }
 
     // Water: gentle drag forwards, strong drag sideways (a kayak does not slide sideways).
     const f = forwardOf(this.heading);

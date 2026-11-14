@@ -483,6 +483,7 @@ function showKayakView(view: 'river' | 'lab'): void {
     if (!kayak) {
       kayak = new Kayak();
       kayak.onPair = (entry) => send({ type: 'kayak_log', entry });
+      kayak.onCue = (playerId, cue) => send({ type: 'kayak_cue', playerId, cue });
       if (import.meta.env.DEV) Object.assign(window, { kayak }); // for debugging in the browser console
     }
     kayak.setPlayers(players);

@@ -236,6 +236,10 @@ export type ClientMessage =
   | ({ type: 'kayak_paddle' } & KayakPaddle)
   /** From the host: how two strokes were judged against each other (saved to logs/kayak-strokes.jsonl). */
   | { type: 'kayak_log'; entry: Record<string, unknown> }
+  /** From a phone: my blade just went into the water (the server tells the partner's phone straight away). */
+  | { type: 'kayak_catch' }
+  /** From the host: tell one player's phone something about the boat (it vibrates on Android). */
+  | { type: 'kayak_cue'; playerId: string; cue: KayakCue }
   /** From a phone: what time is it on the server? t = the phone's clock when sent. */
   | { type: 'clock_ping'; t: number }
   | ({ type: 'badminton_swing' } & BadmintonSwing)
@@ -257,6 +261,13 @@ export type SkiSteer = { steer: number; roll: number; ready: boolean; tuck: bool
  * Race moments the phone shows or feels: GO, a crash, a landing, a gate, a hard carve, put back near the others
  * (respawn), the finish (with the time and the place).
  */
+/**
+ * Kayak moments the phone feels: the partner's blade went into the water, an in-sync pair, a bump into a rock or
+ * a bank, the boost starting.
+ */
+export const KAYAK_CUES = ['partner', 'sync', 'bump', 'boost'] as const;
+export type KayakCue = (typeof KAYAK_CUES)[number];
+
 export const SKI_CUES = ['go', 'crash', 'land', 'land_big', 'gate', 'carve', 'respawn', 'finish'] as const;
 export type SkiCue = (typeof SKI_CUES)[number];
 
@@ -294,6 +305,8 @@ export type ServerMessage =
   | ({ type: 'player_kayak_stroke'; playerId: string; receivedAt: number } & KayakStroke)
   /** Forwarded to the host page. */
   | ({ type: 'player_kayak_paddle'; playerId: string } & KayakPaddle)
+  /** To one phone: from the partner's phone ('partner') or from the host. */
+  | { type: 'kayak_cue'; cue: KayakCue }
   /** Answer to clock_ping: t = the phone's time it sent, server = the server's clock. */
   | { type: 'clock_pong'; t: number; server: number }
   /** Forwarded to the host page. receivedAt = server clock when it arrived (to show the delay). */

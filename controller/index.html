@@ -271,6 +271,12 @@
       #kayak-inner.ready #kayak-ready { padding: 8px 0; font-size: 18px; max-width: 200px; box-shadow: 0 4px 0 #095c69; margin-top: 2px; }
       #kayak-ready:active { box-shadow: 0 2px 0 #095c69; }
       #kayak-clock { font-size: 14px; }
+      #kayak-flash { position: fixed; inset: 0; z-index: 5; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+      #kayak-flash.show { opacity: 0.55; transition: none; }
+      #kayak-flash.partner { background: #ffffff; }
+      #kayak-flash.sync { background: #37d15f; }
+      #kayak-flash.bump { background: #e03131; }
+      #kayak-flash.boost { background: #ffd43b; }
       #kayak-note { min-height: 1.3em; color: #d93a3f; font-weight: 700; font-size: 15px; }
     </style>
   </head>
@@ -404,6 +410,7 @@
     </section>
 
     <section id="screen-kayak" hidden>
+      <div id="kayak-flash"></div>
       <div id="kayak-inner">
         <div class="kayak-blade" id="kayak-blade-left">LEFT</div>
         <div id="kayak-middle">
