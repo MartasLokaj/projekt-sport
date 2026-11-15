@@ -128,6 +128,7 @@ export function makeWater(river: River): Water {
         sunDir: { value: new THREE.Vector3(60, 90, 40).normalize() },
         boat: { value: new THREE.Vector4(0, 0, 0, -1) },
         boatSpeed: { value: 0 },
+        wakeStrength: { value: look.wakeStrength },
       },
     ]),
     vertexShader: `
@@ -146,7 +147,7 @@ export function makeWater(river: River): Water {
       }`,
     fragmentShader: `
       uniform vec3 deep; uniform vec3 shallow; uniform vec3 streak; uniform vec3 foam; uniform vec3 skyTint; uniform vec3 wallTint;
-      uniform float flow; uniform float rapidFlow; uniform vec3 sunDir; uniform vec4 boat; uniform float boatSpeed;
+      uniform float flow; uniform float rapidFlow; uniform vec3 sunDir; uniform vec4 boat; uniform float boatSpeed; uniform float wakeStrength;
       varying float vSide; varying float vAcross; varying float vAlong; varying float vRapid; varying vec2 vDir; varying vec3 vWorld;
       ${WAVE_GLSL}
       #include <fog_pars_fragment>
@@ -200,17 +201,17 @@ export function makeWater(river: River): Water {
         float churn = noise(q) * 0.55 + noise(q * 2.3 + 3.1) * 0.3 + noise(q * 5.1 + 1.7) * 0.15 + w.x * 0.14;
         colour = mix(colour, foam, vRapid * (0.16 + 0.76 * smoothstep(0.42, 0.64, churn)));
 
-        // The boat's wake: a foamy V from the bow and churned water behind the stern.
+        // The boat's wake: two thin foamy lines close along the hull and a short churned trail behind the stern.
         vec2 rel = vWorld.xz - boat.xy;
         float behind = -dot(rel, boat.zw);
         float beside = abs(dot(rel, vec2(-boat.w, boat.z)));
-        if (behind > -2.6 && behind < 18.0) {
+        if (behind > -2.6 && behind < 8.0) {
           float from = behind + 2.4;
-          float arm = smoothstep(0.14 + from * 0.035, 0.0, abs(beside - (0.22 + from * 0.3)));
-          arm *= smoothstep(18.0, 1.0, behind) * smoothstep(-2.6, -2.1, behind);
-          float trail = smoothstep(0.4 + behind * 0.035, 0.0, beside) * smoothstep(11.0, 2.4, behind) * smoothstep(1.9, 2.5, behind);
+          float arm = smoothstep(0.1 + from * 0.03, 0.0, abs(beside - (0.2 + from * 0.14)));
+          arm *= smoothstep(8.0, 0.0, behind) * smoothstep(-2.6, -2.1, behind);
+          float trail = smoothstep(0.4 + behind * 0.035, 0.0, beside) * smoothstep(7.0, 2.4, behind) * smoothstep(1.9, 2.5, behind);
           float broken = 0.4 + 0.6 * noise(vWorld.xz * 2.6 + vec2(0.0, time * 0.6));
-          colour = mix(colour, foam, clamp((arm * 0.75 + trail * 0.6) * broken * boatSpeed, 0.0, 1.0));
+          colour = mix(colour, foam, clamp((arm * 0.75 + trail * 0.6) * broken * boatSpeed * wakeStrength, 0.0, 1.0));
         }
 
         gl_FragColor = vec4(colour, 1.0);
