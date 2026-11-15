@@ -1644,9 +1644,37 @@ export const TUNING = {
       safeFlowTimes: 0.35,
     },
     /**
+     * The kraken: when the boat passes one of the course's `krakens` marks, a "!" blinks on the water `ahead`
+     * metres in front of the boat (up to `aside` metres to either side of its line) for `warnSeconds`; then a
+     * tentacle comes up there in `riseSeconds`, stays `upSeconds` and sinks. It is `radius` thick and `height`
+     * tall and sways by `sway` metres at its tip. A boat that hits it is thrown back at `knockSpeed` m/s and
+     * spun by `spinDeg` degrees; no penalty seconds.
+     */
+    kraken: {
+      ahead: 17,
+      aside: 1.2,
+      /** It never comes up closer than this to a gate (metres along the river). */
+      gateClear: 8,
+      warnSeconds: 2,
+      riseSeconds: 0.45,
+      upSeconds: 4,
+      radius: 0.7,
+      height: 5.6,
+      sway: 0.9,
+      knockSpeed: 3.2,
+      spinDeg: 75,
+      blinkPerSecond: 4,
+      colour: '#8e3fa8',
+      belly: '#f3a6c8',
+      warnVolume: 0.9,
+      splashVolume: 1,
+      hitVolume: 1,
+    },
+    /**
      * The courses (← → before the start picks one). `river` = what differs from the settings above; `forks`: at =
      * where the island starts (metres), length, fast = which side the FAST way is on (-1 left, 1 right);
-     * waterfalls (side: -1 left wall, 1 right wall) and rope bridges at these metres; medals: the total time
+     * waterfalls (side: -1 left wall, 1 right wall) and rope bridges at these metres; krakens: the kraken wakes
+     * when the boat passes these metres (see `kraken` below); medals: the total time
      * (run + penalties) in seconds must be at most this.
      */
     courses: {
@@ -1662,6 +1690,7 @@ export const TUNING = {
           { s: 248, side: 1 },
         ],
         bridges: [44, 150, 276],
+        krakens: [] as number[],
         goldSeconds: 95,
         silverSeconds: 115,
         bronzeSeconds: 140,
@@ -1684,6 +1713,7 @@ export const TUNING = {
           { s: 530, side: 1 },
         ],
         bridges: [60, 128, 270, 350, 500],
+        krakens: [96, 276, 512],
         goldSeconds: 170,
         silverSeconds: 205,
         bronzeSeconds: 250,

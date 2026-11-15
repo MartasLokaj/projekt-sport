@@ -6,6 +6,7 @@ import { sound } from '../audio/sound.ts';
 import { makeClouds, makeSky } from '../badminton/venue/sea.ts';
 import { Boat, type Push } from './boat.ts';
 import { Spray } from './effects.ts';
+import { Kraken } from './kraken.ts';
 import { Paddler } from './paddlers.ts';
 import { COURSES, forwardOf, gateCrossing, rightOf, River, type CourseName } from './river.ts';
 import { makeCanyon, makeWater, waveHeight, type Canyon, type Water } from './scenery.ts';
@@ -20,6 +21,8 @@ import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 // The total time (run + penalties) earns a bronze, silver or gold medal.
 // Courses (← → before the start): SHORT, and MEDIUM, which is longer and has forks: an island splits the river
 // into a narrow white-water FAST way and a wide calm SAFE way (a sign on the island's tip shows which is which).
+// Kraken (MEDIUM course): at a few marks a "!" blinks on the water ahead, then a tentacle comes up there for a few
+// seconds; a boat that touches it is thrown back and spun (kraken.ts).
 // Feel (K4): both phones buzz on an in-sync pair, on a bump and when the boost starts (`onCue`).
 // Sync meter (K5): in-sync pairs in a row fill it, an out-of-sync pair takes some back, a stroke alone (steering)
 // changes nothing; a full meter = a few seconds of boost.
@@ -145,6 +148,10 @@ export class Kayak {
   private readonly paddles: THREE.Group[] = [];
   private readonly paddlers: Paddler[] = [];
   private readonly spray = new Spray();
+  private readonly kraken = new Kraken();
+  /** How many of the course's kraken marks the boat has passed, and seconds since the kraken last threw the boat. */
+  private krakensDone = 0;
+  private sinceKnock = Infinity;
   private water: Water | null = null;
   private canyon: Canyon | null = null;
   /** The boat's heading last frame and its smoothed lean into the turn (radians). */
@@ -200,7 +207,7 @@ export class Kayak {
     this.bigEl = el('div', 'kr-big', this.root);
     const seatsEl = el('div', 'kr-seats', this.root);
     for (let seat = 0; seat < 2; seat++) this.seatEls.push(el('div', 'kr-seat', seatsEl));
-    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · go through the green gates · fill the SYNC meter for a boost · Mac: A front, L back, ← → course, R again, T stroke test, Esc back');
+    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · go through the green gates · steer round the kraken · fill the SYNC meter for a boost · Mac: A front, L back, ← → course, R again, T stroke test, Esc back');
     document.body.append(this.root);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -218,7 +225,7 @@ export class Kayak {
     // Sky and clouds (the beach's), carried along with the boat.
     let cloudSeed = 5;
     this.sky.add(makeSky(this.sun.position), makeClouds(() => (cloudSeed = (cloudSeed * 16807) % 2147483647) / 2147483647));
-    this.scene.add(this.sun, this.sky, this.spray.group);
+    this.scene.add(this.sun, this.sky, this.spray.group, this.kraken.group);
     this.buildWorld();
     this.buildBoat();
   }
@@ -258,6 +265,9 @@ export class Kayak {
     this.penalty = 0;
     this.inRapids = false;
     this.way = null;
+    this.kraken.reset();
+    this.krakensDone = 0;
+    this.sinceKnock = Infinity;
     this.meter = this.boosts = this.streak = this.bestStreak = 0;
     this.gateStates = this.river.gates.map(() => 'open');
     for (const material of this.gateMaterials) material.color.set(GATE_COLOURS.open);
@@ -414,6 +424,65 @@ export class Kayak {
     });
   }
 
+  /** Wakes the kraken when the boat passes one of the course's marks, and plays its warning and its coming up. */
+  private updateKraken(dt: number): void {
+    const cfg = TUNING.kayak.kraken;
+    const marks = TUNING.kayak.courses[this.river.course].krakens;
+    this.sinceKnock += dt;
+    if (this.finishedMs === null && this.startedAt !== null && this.kraken.asleep && this.krakensDone < marks.length && this.boat.s >= marks[this.krakensDone]) {
+      this.krakensDone++;
+      // Ahead of the boat, near its own line (a little to one side or the other), clear of the banks.
+      let s = this.boat.s + cfg.ahead;
+      // Never in a gate: that would not be fair. Just behind it instead.
+      const gate = this.river.gates.find((g) => Math.abs(g.s - s) < cfg.gateClear);
+      if (gate) s = gate.s + cfg.gateClear;
+      s = Math.min(this.river.length - 6, s);
+      const point = this.river.at(s);
+      const room = point.half - cfg.radius - 1.2;
+      const d = Math.max(-room, Math.min(room, this.boat.d + (Math.random() * 2 - 1) * cfg.aside));
+      const right = rightOf(point.dir);
+      this.kraken.wake(point.x + right.x * d, point.z + right.z * d);
+      this.flash('⚠ KRAKEN ahead!', 'bump');
+      this.cue('bump');
+      sound.play('ui-back', cfg.warnVolume, 0.6);
+    }
+    const event = this.kraken.update(dt, this.time);
+    if (event === 'emerge') {
+      this.spray.splash(this.kraken.x, this.kraken.z, 1.5);
+      this.spray.ring(this.kraken.x, this.kraken.z, 0.6, 3.2, 1.2, 0.7);
+      sound.play('golf-splash', cfg.splashVolume, 0.6);
+    }
+  }
+
+  /** The tentacle is solid: a boat that touches it is thrown back upstream and spun. */
+  private hitKraken(): void {
+    if (!this.kraken.solid || this.finishedMs !== null) return;
+    const cfg = TUNING.kayak.kraken;
+    const dx = this.boat.x - this.kraken.x;
+    const dz = this.boat.z - this.kraken.z;
+    const reach = cfg.radius + TUNING.kayak.boat.radius;
+    const distance = Math.hypot(dx, dz);
+    if (distance >= reach) return;
+    const nx = distance > 1e-6 ? dx / distance : 0;
+    const nz = distance > 1e-6 ? dz / distance : 1;
+    this.boat.x = this.kraken.x + nx * reach;
+    this.boat.z = this.kraken.z + nz * reach;
+    if (this.sinceKnock < 1) return;
+    this.sinceKnock = 0;
+    // Mostly back up the river, a little away from the tentacle.
+    const f = forwardOf(this.river.at(this.boat.s).dir);
+    const bx = -f.x * 0.8 + nx * 0.6;
+    const bz = -f.z * 0.8 + nz * 0.6;
+    const length = Math.hypot(bx, bz) || 1;
+    this.boat.knock(bx / length, bz / length, cfg.knockSpeed, cfg.spinDeg * RAD * (Math.random() < 0.5 ? -1 : 1));
+    this.bumps++;
+    this.streak = 0;
+    this.flash('KRAKEN! Thrown back', 'bump');
+    this.cue('bump');
+    sound.play('golf-wall', cfg.hitVolume, 0.7);
+    this.spray.splash(this.boat.x, this.boat.z, 1.5);
+  }
+
   private flash(text: string, kind: string): void {
     this.flashEl.textContent = text;
     this.flashEl.className = `kr-flash ${kind} show`;
@@ -436,6 +505,7 @@ export class Kayak {
       const before = this.boat.s;
       const was = { s: this.boat.s, d: this.boat.d };
       const bump = this.boat.step(STEP, this.river);
+      this.hitKraken();
       this.judgeGates(was);
       if (bump && this.finishedMs === null) {
         this.bumps++;
@@ -463,6 +533,7 @@ export class Kayak {
     this.inRapids = rough;
 
     this.time += dt;
+    this.updateKraken(dt);
     const roughness = this.river.rapidAt(this.boat.s, this.boat.d);
     this.rideWaves(dt);
     this.boatGroup.updateMatrixWorld(true);

@@ -206,6 +206,15 @@ export class Boat {
     return bump;
   }
 
+  /** Something throws the boat: it now moves at this speed along the unit vector n, turned by `spin` radians; strokes still pushing are lost. */
+  knock(nx: number, nz: number, speed: number, spin: number): void {
+    this.vx = nx * speed;
+    this.vz = nz * speed;
+    this.heading += spin;
+    this.pushes = [];
+    this.boostLeft = 0;
+  }
+
   /** Bounces off something whose surface points along the unit vector n (only when moving into it). */
   private bounceOff(nx: number, nz: number): void {
     const cfg = TUNING.kayak.boat;

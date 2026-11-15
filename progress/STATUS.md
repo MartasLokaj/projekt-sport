@@ -1082,6 +1082,15 @@ body, round mitten hands, sturdier legs, chunky shoes).
   switches the course (`Kayak.switchCourse` / `setCourse` rebuild the world). Node test: FAST 14.9 s vs SAFE
   18.6 s through the first fork. Browser with keys: fork, sign, island, both courses. **NOT checked: a whole run
   of the medium course, medal times (guessed), real phones.**
+- User: "Ano, dělej krakena" (did not say what they saw on the medium course; treat step 1 as not confirmed on
+  phones).
+- **Step 2, kraken — built 2026-11-15, waiting for the user's test.** `host/kayak/kraken.ts` (`Kraken`: red "!"
+  sprite blinking over a growing shadow, then a bending tentacle up for 4 s), `Kayak.updateKraken` / `hitKraken`,
+  `Boat.knock`, `TUNING.kayak.kraken`, marks per course in `courses.*.krakens` (medium: 96, 276, 512 m; short:
+  none). It comes up 17 m ahead of the boat near its line, never within 8 m of a gate. A hit throws the boat back
+  (3.2 m/s) and spins it 75°, phones get the `bump` cue; no penalty seconds. Sounds reuse `ui-back`,
+  `golf-splash`, `golf-wall` at a lower pitch. Checked in the browser with keys (warning, tentacle, hit).
+  **NOT checked: sounds, real phones, a whole medium run.**
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 
