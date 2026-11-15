@@ -8,7 +8,7 @@ import { Boat, type Push } from './boat.ts';
 import { Spray } from './effects.ts';
 import { Paddler } from './paddlers.ts';
 import { forwardOf, gateCrossing, rightOf, River } from './river.ts';
-import { makeBanks, makeWater } from './scenery.ts';
+import { makeCanyon, makeWater, waveHeight, type Canyon, type Water } from './scenery.ts';
 import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 
 // Kayak: the river run (KAYAK.md, phases K2 + first graybox river). Two paddlers in one boat, one side each:
@@ -21,8 +21,9 @@ import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 // Feel (K4): both phones buzz on an in-sync pair, on a bump and when the boost starts (`onCue`).
 // Sync meter (K5): in-sync pairs in a row fill it, an out-of-sync pair takes some back, a stroke alone (steering)
 // changes nothing; a full meter = a few seconds of boost.
-// Look (K9): flowing water with foam and white rapids and the banks' greenery (scenery.ts), our chibi characters
-// in life jackets whose paddles copy the phones live (paddlers.ts), splashes, drips and a wake (effects.ts),
+// Look (K9): a sandstone canyon with waterfalls and rope bridges, and water with real waves that the boat rides
+// (pitching over them, leaning into turns), foam, white rapids and the boat's wake (scenery.ts), our chibi characters
+// whose paddles copy the phones live (paddlers.ts), splashes and drips (effects.ts),
 // sounds and the river's rush. Mac keys: A = front paddler's stroke, L = back paddler's, R or Enter = again.
 
 type StrokeMsg = KayakStroke & { playerId: string; receivedAt: number };
@@ -112,14 +113,17 @@ export class Kayak {
   private readonly paddles: THREE.Group[] = [];
   private readonly paddlers: Paddler[] = [];
   private readonly spray = new Spray();
-  private water: { mesh: THREE.Mesh; update: (time: number) => void } | null = null;
+  private water: Water | null = null;
+  private canyon: Canyon | null = null;
+  /** The boat's heading last frame and its smoothed lean into the turn (radians). */
+  private lastHeading = 0;
+  private lean = 0;
   /** The sky dome and clouds: they travel with the boat, so they never come closer. */
   private readonly sky = new THREE.Group();
   private time = 0;
   /** Per seat: whether the blade was in the water last frame, and how long it still drips (seconds). */
   private bladeWet = [false, false];
   private dripLeft = [0, 0];
-  private wakeClock = 0;
   private sprayDebt = 0;
   private readonly bladeMaterials: THREE.MeshStandardMaterial[] = [];
   /** Height of each paddle's middle while it is held. */
@@ -137,7 +141,6 @@ export class Kayak {
   private inSync = 0;
   private alone = 0;
   private bumps = 0;
-  private bob = 0;
   /** Each gate: not reached yet, passed or missed; and the material of its poles (its colour shows the state). */
   private gateStates: ('open' | 'passed' | 'missed')[] = [];
   private readonly gateMaterials: THREE.MeshStandardMaterial[] = [];
@@ -223,7 +226,8 @@ export class Kayak {
     this.bladeWet = [false, false];
     this.dripLeft = [0, 0];
     for (const paddler of this.paddlers) paddler.setCheering(false);
-    this.cameraHeading = this.boat.heading;
+    this.cameraHeading = this.lastHeading = this.boat.heading;
+    this.lean = 0;
     this.flashEl.classList.remove('show');
     this.timerEl.textContent = '0:00.0';
     this.placeCamera(true);
@@ -386,21 +390,42 @@ export class Kayak {
     if (rough && !this.inRapids && this.finishedMs === null) this.flash('Rapids! Hold on', 'bump');
     this.inRapids = rough;
 
-    this.bob += dt;
     this.time += dt;
-    // In rapids the boat bobs and rocks harder.
     const roughness = this.river.rapidAt(this.boat.s);
-    this.boatGroup.position.set(this.boat.x, Math.sin(this.bob * 2.1) * 0.03 + Math.sin(this.bob * 7.3) * 0.05 * roughness, this.boat.z);
-    this.boatGroup.rotation.set(Math.sin(this.bob * 5.9) * 0.05 * roughness, -this.boat.heading, Math.sin(this.bob * 1.7) * 0.02 + Math.sin(this.bob * 6.7) * 0.07 * roughness);
+    this.rideWaves(dt);
     this.boatGroup.updateMatrixWorld(true);
     this.updatePaddles(dt, now);
     this.updateWaterEffects(dt);
-    this.water?.update(this.time);
+    const ahead = forwardOf(this.boat.heading);
+    this.water?.update(this.time, { x: this.boat.x, z: this.boat.z, fx: ahead.x, fz: ahead.z, speed: Math.hypot(this.boat.vx, this.boat.vz) });
+    this.canyon?.update(this.time);
     this.sky.position.set(this.boat.x, 0, this.boat.z);
     sound.setRiver(roughness);
     this.placeCamera(false, dt);
     this.updateHud(now);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** The boat sits on the waves: it rises and falls with them, its nose pitches over them, and it leans into turns. */
+  private rideWaves(dt: number): void {
+    const look = TUNING.kayak.look;
+    const f = forwardOf(this.boat.heading);
+    const r = rightOf(this.boat.heading);
+    const water = (ahead: number, right: number): number => {
+      const at = this.river.locate(this.boat.x + f.x * ahead + r.x * right, this.boat.z + f.z * ahead + r.z * right, this.boat.s);
+      return waveHeight(this.river, at.s, at.d, this.time);
+    };
+    const bow = water(1.6, 0);
+    const stern = water(-1.6, 0);
+    const left = water(0, -0.4);
+    const right = water(0, 0.4);
+    let turned = this.boat.heading - this.lastHeading;
+    turned = Math.atan2(Math.sin(turned), Math.cos(turned));
+    this.lastHeading = this.boat.heading;
+    if (dt > 0) this.lean += (Math.max(-0.16, Math.min(0.16, (turned / dt) * look.leanPerTurn)) - this.lean) * (1 - Math.exp(-6 * dt));
+    this.boatGroup.position.set(this.boat.x, (bow + stern + left + right) / 4, this.boat.z);
+    // Turned first, then pitched (nose up = +) and rolled (right side up = +) in the boat's own directions.
+    this.boatGroup.rotation.set(Math.atan2(bow - stern, 3.2) * look.pitchTimes, -this.boat.heading, Math.atan2(right - left, 0.8) * 0.6 - this.lean);
   }
 
   /** The paddles copy the phones: each on its own side (front left, back right), whichever way the phone is held. */
@@ -457,20 +482,12 @@ export class Kayak {
     return paddle.localToWorld(new THREE.Vector3((seat === 0 ? -1 : 1) * 1.3, 0, 0));
   }
 
-  /** The wake behind the boat, the bow's spray in a boost, and everything already flying or spreading. */
+  /** The bow's spray in a boost, and everything already flying or spreading. */
   private updateWaterEffects(dt: number): void {
     const fx = TUNING.kayak.effects;
     const f = forwardOf(this.boat.heading);
     const r = rightOf(this.boat.heading);
     const flow = this.river.flowAt(this.boat.s);
-    const speed = Math.hypot(this.boat.vx, this.boat.vz);
-    this.wakeClock -= dt;
-    if (speed > fx.wakeSpeed && this.wakeClock <= 0) {
-      this.wakeClock = fx.wakeEvery;
-      const strength = Math.min(1, speed / 5) * 0.28;
-      this.spray.ring(this.boat.x - f.x * 2.2, this.boat.z - f.z * 2.2, 0.25, 1.5, 1.5, strength);
-      for (const side of [-1, 1]) this.spray.ring(this.boat.x + f.x * 1.7 + r.x * side * 0.35, this.boat.z + f.z * 1.7 + r.z * side * 0.35, 0.1, 0.7, 0.8, strength * 0.8);
-    }
     if (this.boat.boostLeft > 0 && this.finishedMs === null) {
       this.sprayDebt += fx.boostDropsPerSecond * dt;
       for (; this.sprayDebt >= 1; this.sprayDebt--) {
@@ -575,12 +592,12 @@ export class Kayak {
 
   private buildWorld(): void {
     const river = this.river;
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#7aa88a', 1.5));
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#d9a57c', 1.5));
     const sun = new THREE.DirectionalLight('#fff3d6', 2.2);
     sun.position.set(60, 90, 40);
     this.scene.add(sun);
 
-    // Ribbons along the river: water in the middle, a sandy edge, then grass.
+    // Ribbons along the river: the sandy edge between the water and the canyon walls.
     const ribbon = (inner: (half: number) => number, outer: (half: number) => number, y: number, side: 1 | -1): THREE.BufferGeometry => {
       const positions: number[] = [];
       const indices: number[] = [];
@@ -602,21 +619,18 @@ export class Kayak {
       return geometry;
     };
     this.water = makeWater(river);
-    this.scene.add(this.water.mesh, makeBanks(river), this.spray.group);
+    this.canyon = makeCanyon(river);
+    this.scene.add(this.water.mesh, this.canyon.group, this.spray.group);
     // Sky and clouds (the beach's), carried along with the boat.
     let cloudSeed = 5;
     this.sky.add(makeSky(sun.position), makeClouds(() => (cloudSeed = (cloudSeed * 16807) % 2147483647) / 2147483647));
     this.scene.add(this.sky);
     const sand = new THREE.MeshStandardMaterial({ color: '#ecd9a0', roughness: 1 });
-    const grass = new THREE.MeshStandardMaterial({ color: '#7fc96b', roughness: 1 });
-    for (const side of [1, -1] as const) {
-      this.scene.add(new THREE.Mesh(ribbon((h) => h, (h) => h + 2.2, 0.22, side), sand));
-      this.scene.add(new THREE.Mesh(ribbon((h) => h + 2.2, (h) => h + 70, 0.34, side), grass));
-    }
-    // Far ground under everything, so no gaps show at the ends.
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), grass);
+    for (const side of [1, -1] as const) this.scene.add(new THREE.Mesh(ribbon((h) => h, (h) => h + 2.4, 0.22, side), sand));
+    // Open water far under everything, so no gaps show past the two ends of the canyon.
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshBasicMaterial({ color: TUNING.kayak.look.waterDeep }));
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.05, -river.length / 2);
+    ground.position.set(0, -0.4, -river.length / 2);
     this.scene.add(ground);
 
     // Rocks.
@@ -635,7 +649,7 @@ export class Kayak {
       for (const [inner, outer] of [[0.35, 0.5], [0.72, 0.9]]) {
         const ring = new THREE.Mesh(new THREE.RingGeometry(eddy.r * inner, eddy.r * outer, 28), eddyMaterial);
         ring.rotation.x = -Math.PI / 2;
-        ring.position.set(eddy.x, 0.025, eddy.z);
+        ring.position.set(eddy.x, 0.07, eddy.z);
         this.scene.add(ring);
       }
     }
@@ -682,7 +696,7 @@ export class Kayak {
       // A line on the water under the banner.
       const line = new THREE.Mesh(new THREE.PlaneGeometry(p.half * 2, 0.5), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.75 }));
       line.rotation.x = -Math.PI / 2;
-      line.position.y = 0.03;
+      line.position.y = 0.07;
       group.add(line);
       this.scene.add(group);
     };
@@ -732,6 +746,7 @@ export class Kayak {
       this.paddles.push(paddle);
       this.boatGroup.add(paddle);
     });
+    this.boatGroup.rotation.order = 'YXZ';
     this.scene.add(this.boatGroup);
   }
 }

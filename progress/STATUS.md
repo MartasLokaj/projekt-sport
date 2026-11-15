@@ -1058,6 +1058,18 @@ body, round mitten hands, sturdier legs, chunky shoes).
   file needs the user's yes). No server or phone changes.
 - Checked: browser with keys (water, banks, characters with paddles from the side, splashes, wake, rapids, finish).
   **NOT checked: the sounds (the test pane is muted) and real phones.**
+- **K9 second pass — built 2026-11-15, waiting for the user's test.** User: the water should feel like really
+  riding on it, the surroundings are terribly empty, it need not be a forest, something simple. Done:
+  - **Canyon** instead of grass and trees (`makeCanyon` in `scenery.ts`): sandstone walls in steps (two ledges,
+    striped rock layers from a canvas texture, steeper on the inside of bends), 5 waterfalls down the walls
+    (animated sheet, foam pool, mist), 3 rope bridges across, pines and bushes on ledges and rim, boulders, stones,
+    reeds. Places and colours in `TUNING.kayak.look` (`waterfalls`, `bridges`, `strata`, counts).
+  - **Water with real waves** (`makeWater`, fine grid): the surface moves up and down (`waveCalm`, `waveRapids`),
+    `waveHeight()` gives the same height to the game, so the boat rises, pitches over waves (about 8° in rapids)
+    and leans into turns (`Kayak.rideWaves`); light and shade on the waves, sky mirrored, glitter, a foamy V wake
+    drawn by the shader (the old wake rings are gone).
+  - Checked in the browser with keys (start, calm water, wake, rapids, waterfall, bridges). **NOT checked: how it
+    feels in motion at full frame rate, real phones, sounds (unchanged).**
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

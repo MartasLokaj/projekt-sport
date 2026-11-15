@@ -3,7 +3,7 @@ import { TUNING } from '../../shared/tuning.ts';
 
 // Kayak: water effects (KAYAK.md, phase K9). Two small pools of reusable pieces, each one draw call:
 // - drops: little white balls thrown up by a blade going in, by the bow in a boost and by a bump; they fall back;
-// - rings: pale circles lying on the water that grow and fade (where a blade went in, and the boat's wake).
+// - rings: pale circles lying on the water that grow and fade (where a blade went in or the boat bumped).
 
 type Drop = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; size: number };
 type Ring = { x: number; z: number; age: number; life: number; from: number; to: number; strength: number };
@@ -97,7 +97,7 @@ export class Spray {
     }
     for (const r of this.rings) {
       const p = r.age / r.life;
-      this.dummy.position.set(r.x, 0.03, r.z);
+      this.dummy.position.set(r.x, 0.08, r.z);
       this.dummy.scale.setScalar(r.from + (r.to - r.from) * Math.sqrt(p));
       this.dummy.updateMatrix();
       this.ringMesh.setMatrixAt(n, this.dummy.matrix);

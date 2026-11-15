@@ -1680,17 +1680,56 @@ export const TUNING = {
       /** The pattern on the water drifts downstream this fast (m/s); in the rapids the white water races this fast. */
       flowSpeed: 1.8,
       rapidFlowSpeed: 6,
+      /**
+       * Waves: the water really goes up and down (the boat rides them). Height of the biggest wave in metres on
+       * calm water and what the rapids add; the boat's nose follows them `pitchTimes` stronger than real, and the
+       * boat leans into a turn by `leanPerTurn` radians per radian-a-second of turning.
+       */
+      waveCalm: 0.05,
+      waveRapids: 0.3,
+      pitchTimes: 1.4,
+      leanPerTurn: 0.12,
+      /** What the water mirrors at a flat angle: the sky in the middle, the canyon walls near the banks. */
+      skyTint: '#bfe6fb',
+      wallTint: '#e9a876',
+      /** The foamy V behind the boat is at full strength from this speed (m/s). */
+      wakeFullSpeed: 3,
+      /**
+       * The canyon: sandstone walls in steps (two ledges) on both sides. They are about `wallHeight` metres
+       * high, give or take `wallHeightVary`; `strata` are the colours of the rock's layers, `wet` the dark band
+       * at the water.
+       */
+      wallHeight: 15,
+      wallHeightVary: 3.5,
+      strata: ['#c8683e', '#e2915a', '#f1b77c', '#d77c48', '#b9583a', '#f4cb95', '#cf7446'],
+      wet: '#8f4a34',
+      /** Waterfalls down the walls (s = metres along the river, side: -1 left, 1 right) and rope bridges across. */
+      waterfalls: [
+        { s: 20, side: 1 },
+        { s: 66, side: -1 },
+        { s: 124, side: 1 },
+        { s: 184, side: -1 },
+        { s: 248, side: 1 },
+      ],
+      waterfallSpeed: 7,
+      bridges: [44, 150, 276],
+      bridgeSag: 1.3,
+      plank: '#a9794d',
+      rope: '#6b4a2e',
       fir: '#3f9b55',
-      leafy: '#6cbf4b',
       trunk: '#8a6242',
-      bush: '#4fae5a',
+      bush: '#5fb357',
       stone: '#a7b0ba',
+      boulder: '#c98a62',
       reed: '#9bbf4a',
-      firs: 170,
-      leafyTrees: 110,
-      bushes: 150,
+      /** How many of each: pines on the rim, on the upper and on the lower ledge; bushes; boulders at the foot; stones; reeds. */
+      rimPines: 150,
+      ledgePines: 70,
+      lowPines: 60,
+      bushes: 170,
+      boulders: 70,
       stones: 140,
-      reeds: 560,
+      reeds: 420,
     },
     /** Splashes, drips and the wake (host/kayak/effects.ts, Kayak.ts). */
     effects: {
@@ -1704,9 +1743,6 @@ export const TUNING = {
       gravity: 9,
       /** A lifted blade drips for this long (seconds). */
       dripSeconds: 0.5,
-      /** The wake: a ring behind the boat this often (seconds) while it moves faster than wakeSpeed (m/s). */
-      wakeEvery: 0.16,
-      wakeSpeed: 1,
       /** In a boost the bow throws this many drops a second. */
       boostDropsPerSecond: 70,
     },
