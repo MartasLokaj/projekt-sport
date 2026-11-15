@@ -1692,9 +1692,8 @@ export const TUNING = {
       /** What the water mirrors at a flat angle: the sky in the middle, the canyon walls near the banks. */
       skyTint: '#bfe6fb',
       wallTint: '#e9a876',
-      /** The foam trail behind the boat is at full strength from this speed (m/s); wakeStrength 0 = none, 1 = bright white. */
+      /** The foamy V behind the boat is at full strength from this speed (m/s). */
       wakeFullSpeed: 3,
-      wakeStrength: 0.55,
       /**
        * The canyon: sandstone walls in steps (two ledges) on both sides. They are about `wallHeight` metres
        * high, give or take `wallHeightVary`; `strata` are the colours of the rock's layers, `wet` the dark band
