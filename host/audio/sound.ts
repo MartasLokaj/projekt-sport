@@ -39,6 +39,8 @@ class Sound {
   private music: { name: MusicName; source: AudioBufferSourceNode; gain: GainNode } | null = null;
   private wantedMusic: MusicName | null = null;
   private wavesTimer = 0;
+  /** The river's rush (Kayak): hissing noise through a filter; null until first asked for. */
+  private river: { gain: GainNode; filter: BiquadFilterNode } | null = null;
   private readonly lastPlayed = new Map<SoundName, number>();
   muted = false;
 
@@ -108,6 +110,36 @@ class Sound {
       source.start();
       this.music = { name, source, gain };
     });
+  }
+
+  /**
+   * The river's steady rush under the kayak: rough = 0 (calm water) to 1 (rapids), null = off.
+   * Made from noise in code, so it needs no sound file. Safe to call every frame.
+   */
+  setRiver(rough: number | null): void {
+    const ctx = this.context;
+    if (!ctx || !this.effects || ctx.state !== 'running') return;
+    const a = TUNING.audio.river;
+    if (!this.river) {
+      if (rough === null) return;
+      const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = a.calmHz;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(filter).connect(gain).connect(this.effects);
+      source.start();
+      this.river = { gain, filter };
+    }
+    const r = rough === null ? 0 : Math.max(0, Math.min(1, rough));
+    this.river.gain.gain.setTargetAtTime(rough === null ? 0 : a.calm + (a.rapids - a.calm) * r, ctx.currentTime, 0.3);
+    this.river.filter.frequency.setTargetAtTime(a.calmHz + (a.rapidsHz - a.calmHz) * r, ctx.currentTime, 0.3);
   }
 
   toggleMute(): boolean {

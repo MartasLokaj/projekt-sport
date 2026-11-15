@@ -524,6 +524,8 @@ export const TUNING = {
     wallLoud: 6,
     /** Beach: a wave rolls in every everyMs (random between the two), at this level and speed (pitch) range. */
     waves: { everyMs: [3500, 7000], level: 0.35, rate: [0.85, 1.05] },
+    /** Kayak: the river's steady rush, made in code (no file). Level and brightness (Hz) on calm water and in rapids. */
+    river: { calm: 0.05, rapids: 0.3, calmHz: 650, rapidsHz: 2400 },
   },
 
   /** Minigolf juice (host/game/Game.ts): hole intro, confetti, ball trail, camera nudge, wind. */
@@ -1668,6 +1670,65 @@ export const TUNING = {
       accel: 1.3,
       /** The camera's view widens by this many degrees during the boost. */
       fovAdd: 9,
+    },
+    /** The river's look (host/kayak/scenery.ts): colours, how fast the water's pattern drifts, how much stands on the banks. */
+    look: {
+      waterDeep: '#1f9fd0',
+      waterShallow: '#5fd8e6',
+      waterStreak: '#c9f4ff',
+      foam: '#ffffff',
+      /** The pattern on the water drifts downstream this fast (m/s); in the rapids the white water races this fast. */
+      flowSpeed: 1.8,
+      rapidFlowSpeed: 6,
+      fir: '#3f9b55',
+      leafy: '#6cbf4b',
+      trunk: '#8a6242',
+      bush: '#4fae5a',
+      stone: '#a7b0ba',
+      reed: '#9bbf4a',
+      firs: 170,
+      leafyTrees: 110,
+      bushes: 150,
+      stones: 140,
+      reeds: 560,
+    },
+    /** Splashes, drips and the wake (host/kayak/effects.ts, Kayak.ts). */
+    effects: {
+      maxDrops: 260,
+      maxRings: 90,
+      /** A blade deeper than this (degrees of dip) is in the water: going in splashes, coming out drips. */
+      bladeInDeg: 16,
+      /** A full splash throws this many drops up at this speed (m/s); they fall with this gravity. */
+      splashDrops: 12,
+      splashSpeed: 2.4,
+      gravity: 9,
+      /** A lifted blade drips for this long (seconds). */
+      dripSeconds: 0.5,
+      /** The wake: a ring behind the boat this often (seconds) while it moves faster than wakeSpeed (m/s). */
+      wakeEvery: 0.16,
+      wakeSpeed: 1,
+      /** In a boost the bow throws this many drops a second. */
+      boostDropsPerSecond: 70,
+    },
+    /** The two characters in the boat (host/kayak/paddlers.ts). */
+    paddler: {
+      /** How much bigger than the minigolf character, and how high the seat is in the boat (metres). */
+      scale: 1.55,
+      seatY: 0.17,
+      /** Legs forward under the deck, arms forward to the paddle and a little out (radians). */
+      legsForward: -1.45,
+      armsForward: 1.1,
+      armsOut: 0.12,
+      vest: '#ffd43b',
+    },
+    /** How loud the river run's sounds are (on top of each sound's own level in TUNING.audio.levels). */
+    sounds: {
+      stroke: 0.35,
+      bump: 0.9,
+      gate: 0.8,
+      miss: 0.9,
+      boost: 0.8,
+      finish: 1,
     },
     /** The K1 test screen on the big screen (host/kayak/StrokeLab.ts). */
     lab: {

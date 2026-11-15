@@ -2,8 +2,13 @@ import * as THREE from 'three';
 import '../ui/kayak.css';
 import type { KayakCue, KayakPaddle, KayakStroke, PlayerInfo } from '../../shared/protocol.ts';
 import { TUNING } from '../../shared/tuning.ts';
+import { sound } from '../audio/sound.ts';
+import { makeClouds, makeSky } from '../badminton/venue/sea.ts';
 import { Boat, type Push } from './boat.ts';
+import { Spray } from './effects.ts';
+import { Paddler } from './paddlers.ts';
 import { forwardOf, gateCrossing, rightOf, River } from './river.ts';
+import { makeBanks, makeWater } from './scenery.ts';
 import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 
 // Kayak: the river run (KAYAK.md, phases K2 + first graybox river). Two paddlers in one boat, one side each:
@@ -16,8 +21,9 @@ import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 // Feel (K4): both phones buzz on an in-sync pair, on a bump and when the boost starts (`onCue`).
 // Sync meter (K5): in-sync pairs in a row fill it, an out-of-sync pair takes some back, a stroke alone (steering)
 // changes nothing; a full meter = a few seconds of boost.
-// Graybox look for now: plain water, banks, cone trees, rocks, a simple boat with two figures and their paddles,
-// which copy the phones live. Mac keys: A = front paddler's stroke, L = back paddler's, R or Enter = again.
+// Look (K9): flowing water with foam and white rapids and the banks' greenery (scenery.ts), our chibi characters
+// in life jackets whose paddles copy the phones live (paddlers.ts), splashes, drips and a wake (effects.ts),
+// sounds and the river's rush. Mac keys: A = front paddler's stroke, L = back paddler's, R or Enter = again.
 
 type StrokeMsg = KayakStroke & { playerId: string; receivedAt: number };
 type Mark = SeatStroke & { push: Push };
@@ -104,8 +110,20 @@ export class Kayak {
   private readonly sync = new StrokeSync<Mark>();
   private readonly boatGroup = new THREE.Group();
   private readonly paddles: THREE.Group[] = [];
-  private readonly bodies: THREE.MeshStandardMaterial[] = [];
+  private readonly paddlers: Paddler[] = [];
+  private readonly spray = new Spray();
+  private water: { mesh: THREE.Mesh; update: (time: number) => void } | null = null;
+  /** The sky dome and clouds: they travel with the boat, so they never come closer. */
+  private readonly sky = new THREE.Group();
+  private time = 0;
+  /** Per seat: whether the blade was in the water last frame, and how long it still drips (seconds). */
+  private bladeWet = [false, false];
+  private dripLeft = [0, 0];
+  private wakeClock = 0;
+  private sprayDebt = 0;
   private readonly bladeMaterials: THREE.MeshStandardMaterial[] = [];
+  /** Height of each paddle's middle while it is held. */
+  private readonly paddleRest: number[] = [];
   private seats: (PlayerInfo | null)[] = [null, null];
   private poses: Pose[] = [newPose(), newPose()];
   private running = false;
@@ -156,8 +174,9 @@ export class Kayak {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     view.append(this.renderer.domElement);
-    this.scene.background = new THREE.Color('#bfe6f7');
-    this.scene.fog = new THREE.Fog('#bfe6f7', 70, 190);
+    const horizon = TUNING.badminton.beach.skyHorizon;
+    this.scene.background = new THREE.Color(horizon);
+    this.scene.fog = new THREE.Fog(horizon, 70, 190);
     this.buildWorld();
     this.buildBoat();
   }
@@ -182,6 +201,7 @@ export class Kayak {
   stop(): void {
     this.root.hidden = true;
     this.running = false;
+    sound.setRiver(null);
     this.renderer.setAnimationLoop(null);
     window.removeEventListener('resize', this.onResize);
   }
@@ -199,6 +219,10 @@ export class Kayak {
     this.gateStates = this.river.gates.map(() => 'open');
     for (const material of this.gateMaterials) material.color.set(GATE_COLOURS.open);
     this.accumulator = 0;
+    this.spray.clear();
+    this.bladeWet = [false, false];
+    this.dripLeft = [0, 0];
+    for (const paddler of this.paddlers) paddler.setCheering(false);
     this.cameraHeading = this.boat.heading;
     this.flashEl.classList.remove('show');
     this.timerEl.textContent = '0:00.0';
@@ -209,7 +233,7 @@ export class Kayak {
     this.seats = [players[0] ?? null, players[1] ?? null];
     this.seats.forEach((player, seat) => {
       const colour = player?.colour ?? '#8aa4b8';
-      this.bodies[seat]?.color.set(colour);
+      this.paddlers[seat]?.setPlayer(player);
       this.bladeMaterials[seat]?.color.set(colour);
       if (!player) this.poses[seat] = newPose();
     });
@@ -291,6 +315,7 @@ export class Kayak {
     this.boat.boost();
     this.flash('BOOST!', 'boost');
     this.cue('boost');
+    sound.play('jingle-point', TUNING.kayak.sounds.boost);
   }
 
   /** Makes both paddlers' phones buzz. */
@@ -311,7 +336,11 @@ export class Kayak {
         const seconds = TUNING.kayak.river.missSeconds;
         this.penalty += seconds;
         this.flash(`Missed gate! +${seconds} s`, 'bump');
-      } else this.flash('Gate ✓', 'sync');
+        sound.play('ui-back', TUNING.kayak.sounds.miss);
+      } else {
+        this.flash('Gate ✓', 'sync');
+        sound.play('sparkle', TUNING.kayak.sounds.gate);
+      }
     });
   }
 
@@ -342,20 +371,33 @@ export class Kayak {
         this.bumps++;
         this.flash(bump === 'rock' ? 'Rock!' : 'Bank!', 'bump');
         this.cue('bump');
+        sound.play('golf-wall', TUNING.kayak.sounds.bump);
+        this.spray.splash(this.boat.x, this.boat.z, 1.5);
       }
       if (this.startedAt === null && before < 0 && this.boat.s >= 0) this.startedAt = performance.now();
       if (this.startedAt !== null && this.finishedMs === null && this.boat.s >= this.river.length) {
         this.finishedMs = performance.now() - this.startedAt + this.penalty * 1000;
+        const medal = this.finishedMs / 1000 <= TUNING.kayak.run.bronzeSeconds;
+        sound.play(medal ? 'jingle-win' : 'jingle-hole-in', TUNING.kayak.sounds.finish);
+        for (const paddler of this.paddlers) paddler.setCheering(true);
       }
     }
     const rough = this.river.rapidAt(this.boat.s) > 0;
     if (rough && !this.inRapids && this.finishedMs === null) this.flash('Rapids! Hold on', 'bump');
     this.inRapids = rough;
 
-    this.updatePaddles(dt, now);
     this.bob += dt;
-    this.boatGroup.position.set(this.boat.x, Math.sin(this.bob * 2.1) * 0.03, this.boat.z);
-    this.boatGroup.rotation.set(0, -this.boat.heading, Math.sin(this.bob * 1.7) * 0.02);
+    this.time += dt;
+    // In rapids the boat bobs and rocks harder.
+    const roughness = this.river.rapidAt(this.boat.s);
+    this.boatGroup.position.set(this.boat.x, Math.sin(this.bob * 2.1) * 0.03 + Math.sin(this.bob * 7.3) * 0.05 * roughness, this.boat.z);
+    this.boatGroup.rotation.set(Math.sin(this.bob * 5.9) * 0.05 * roughness, -this.boat.heading, Math.sin(this.bob * 1.7) * 0.02 + Math.sin(this.bob * 6.7) * 0.07 * roughness);
+    this.boatGroup.updateMatrixWorld(true);
+    this.updatePaddles(dt, now);
+    this.updateWaterEffects(dt);
+    this.water?.update(this.time);
+    this.sky.position.set(this.boat.x, 0, this.boat.z);
+    sound.setRiver(roughness);
     this.placeCamera(false, dt);
     this.updateHud(now);
     this.renderer.render(this.scene, this.camera);
@@ -383,9 +425,69 @@ export class Kayak {
       // + twist = the left end forward: the left paddler reaching forward is +, the right paddler -.
       pose.twist += (Math.max(-70, Math.min(70, reach)) * -side - pose.twist) * blend;
       const paddle = this.paddles[seat];
-      paddle.rotation.y = -pose.twist * RAD;
-      paddle.rotation.z = -pose.roll * RAD;
+      const finished = this.finishedMs !== null;
+      paddle.rotation.y = finished ? 0 : -pose.twist * RAD;
+      paddle.rotation.z = finished ? 0 : -pose.roll * RAD;
+      paddle.position.y = this.paddleRest[seat] - (finished ? 0.28 : 0); // laid on the deck while they cheer
+      this.paddlers[seat].update(dt, paddle.rotation.y, paddle.rotation.z);
+
+      // The blade going into the water splashes, and drips for a moment after it comes out.
+      const fx = TUNING.kayak.effects;
+      const wet = !finished && Math.abs(pose.roll) > fx.bladeInDeg;
+      if (wet !== this.bladeWet[seat]) {
+        this.bladeWet[seat] = wet;
+        const tip = this.bladeTip(seat);
+        if (wet) {
+          this.spray.splash(tip.x, tip.z, 0.8, this.boat.vx * 0.4, this.boat.vz * 0.4);
+          sound.play('golf-splash', TUNING.kayak.sounds.stroke, 1.25 + Math.random() * 0.35);
+        } else this.dripLeft[seat] = fx.dripSeconds;
+      }
+      if (this.dripLeft[seat] > 0) {
+        this.dripLeft[seat] -= dt;
+        const tip = this.bladeTip(seat);
+        if (Math.random() < dt * 40) this.spray.drip(tip.x, Math.max(0.1, tip.y), tip.z);
+      }
     });
+  }
+
+  /** Where this paddler's own blade is in the world right now. */
+  private bladeTip(seat: number): THREE.Vector3 {
+    const paddle = this.paddles[seat];
+    paddle.updateWorldMatrix(true, false);
+    return paddle.localToWorld(new THREE.Vector3((seat === 0 ? -1 : 1) * 1.3, 0, 0));
+  }
+
+  /** The wake behind the boat, the bow's spray in a boost, and everything already flying or spreading. */
+  private updateWaterEffects(dt: number): void {
+    const fx = TUNING.kayak.effects;
+    const f = forwardOf(this.boat.heading);
+    const r = rightOf(this.boat.heading);
+    const flow = this.river.flowAt(this.boat.s);
+    const speed = Math.hypot(this.boat.vx, this.boat.vz);
+    this.wakeClock -= dt;
+    if (speed > fx.wakeSpeed && this.wakeClock <= 0) {
+      this.wakeClock = fx.wakeEvery;
+      const strength = Math.min(1, speed / 5) * 0.28;
+      this.spray.ring(this.boat.x - f.x * 2.2, this.boat.z - f.z * 2.2, 0.25, 1.5, 1.5, strength);
+      for (const side of [-1, 1]) this.spray.ring(this.boat.x + f.x * 1.7 + r.x * side * 0.35, this.boat.z + f.z * 1.7 + r.z * side * 0.35, 0.1, 0.7, 0.8, strength * 0.8);
+    }
+    if (this.boat.boostLeft > 0 && this.finishedMs === null) {
+      this.sprayDebt += fx.boostDropsPerSecond * dt;
+      for (; this.sprayDebt >= 1; this.sprayDebt--) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const out = (1 + Math.random() * 1.5) * side;
+        this.spray.drop(
+          this.boat.x + f.x * 2.1,
+          0.15,
+          this.boat.z + f.z * 2.1,
+          this.boat.vx + flow.x + r.x * out - f.x * 0.8,
+          1.2 + Math.random() * 1.6,
+          this.boat.vz + flow.z + r.z * out - f.z * 0.8,
+          0.03 + Math.random() * 0.04,
+        );
+      }
+    }
+    this.spray.update(dt);
   }
 
   private placeCamera(snap: boolean, dt = 0): void {
@@ -499,8 +601,12 @@ export class Kayak {
       geometry.computeVertexNormals();
       return geometry;
     };
-    const water = new THREE.Mesh(ribbon((h) => -h - 1, (h) => h + 1, 0, 1), new THREE.MeshStandardMaterial({ color: '#38b6dd', roughness: 0.35 }));
-    this.scene.add(water);
+    this.water = makeWater(river);
+    this.scene.add(this.water.mesh, makeBanks(river), this.spray.group);
+    // Sky and clouds (the beach's), carried along with the boat.
+    let cloudSeed = 5;
+    this.sky.add(makeSky(sun.position), makeClouds(() => (cloudSeed = (cloudSeed * 16807) % 2147483647) / 2147483647));
+    this.scene.add(this.sky);
     const sand = new THREE.MeshStandardMaterial({ color: '#ecd9a0', roughness: 1 });
     const grass = new THREE.MeshStandardMaterial({ color: '#7fc96b', roughness: 1 });
     for (const side of [1, -1] as const) {
@@ -513,45 +619,6 @@ export class Kayak {
     ground.position.set(0, -0.05, -river.length / 2);
     this.scene.add(ground);
 
-    // Light streaks on the water along the current: they make the boat's speed visible.
-    const streak = new THREE.PlaneGeometry(0.12, 1.6);
-    streak.rotateX(-Math.PI / 2);
-    const streaks = new THREE.InstancedMesh(streak, new THREE.MeshBasicMaterial({ color: '#d6f3ff', transparent: true, opacity: 0.55 }), 420);
-    const dummy = new THREE.Object3D();
-    let seed = 7;
-    const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < streaks.count; i++) {
-      const p = river.at(river.firstS + random() * (river.length + TUNING.kayak.river.endPad - river.firstS));
-      const r = rightOf(p.dir);
-      const d = (random() * 2 - 1) * (p.half - 0.6);
-      dummy.position.set(p.x + r.x * d, 0.02, p.z + r.z * d);
-      dummy.rotation.set(0, -p.dir, 0);
-      dummy.updateMatrix();
-      streaks.setMatrixAt(i, dummy.matrix);
-    }
-    this.scene.add(streaks);
-
-    // Trees on the banks (cones on trunks).
-    const crown = new THREE.ConeGeometry(1.5, 4.2, 7);
-    crown.translate(0, 3.4, 0);
-    const trees = new THREE.InstancedMesh(crown, new THREE.MeshStandardMaterial({ color: '#3f9b55', roughness: 1, flatShading: true }), 260);
-    const trunk = new THREE.CylinderGeometry(0.28, 0.34, 1.4, 6);
-    trunk.translate(0, 0.9, 0);
-    const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: '#8a6242', roughness: 1 }), trees.count);
-    for (let i = 0; i < trees.count; i++) {
-      const p = river.at(river.firstS + random() * (river.length + TUNING.kayak.river.endPad - river.firstS));
-      const r = rightOf(p.dir);
-      const d = (random() < 0.5 ? -1 : 1) * (p.half + 3.5 + random() * random() * 34);
-      const scale = 0.7 + random() * 0.8;
-      dummy.position.set(p.x + r.x * d, 0.3, p.z + r.z * d);
-      dummy.rotation.set(0, random() * 6.28, 0);
-      dummy.scale.setScalar(scale);
-      dummy.updateMatrix();
-      trees.setMatrixAt(i, dummy.matrix);
-      trunks.setMatrixAt(i, dummy.matrix);
-    }
-    this.scene.add(trees, trunks);
-
     // Rocks.
     const rockMaterial = new THREE.MeshStandardMaterial({ color: '#8d99a6', roughness: 0.95, flatShading: true });
     for (const rock of river.rocks) {
@@ -561,35 +628,6 @@ export class Kayak {
       mesh.scale.y = 0.8;
       this.scene.add(mesh);
     }
-
-    // Rapids: a pale, rough-looking stretch with many more streaks.
-    for (const rapid of river.rapids) {
-      const positions: number[] = [];
-      const indices: number[] = [];
-      for (let at = rapid.from, i = 0; at <= rapid.to + 1e-6; at += 1, i++) {
-        const p = river.at(at);
-        const side = rightOf(p.dir);
-        positions.push(p.x - side.x * p.half, 0.012, p.z - side.z * p.half, p.x + side.x * p.half, 0.012, p.z + side.z * p.half);
-        if (i > 0) indices.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
-      }
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geometry.setIndex(indices);
-      this.scene.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.32, depthWrite: false })));
-      const foam = new THREE.InstancedMesh(streak, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }), 150);
-      for (let i = 0; i < foam.count; i++) {
-        const p = river.at(rapid.from + random() * (rapid.to - rapid.from));
-        const side = rightOf(p.dir);
-        const d = (random() * 2 - 1) * (p.half - 0.4);
-        dummy.position.set(p.x + side.x * d, 0.03, p.z + side.z * d);
-        dummy.rotation.set(0, -p.dir + (random() - 0.5) * 0.9, 0);
-        dummy.scale.set(1.6, 1, 0.45 + random() * 0.5);
-        dummy.updateMatrix();
-        foam.setMatrixAt(i, dummy.matrix);
-      }
-      this.scene.add(foam);
-    }
-    dummy.scale.setScalar(1);
 
     // Eddies: a pale ring on the water behind each rock.
     const eddyMaterial = new THREE.MeshBasicMaterial({ color: '#e8fbff', transparent: true, opacity: 0.4, depthWrite: false });
@@ -662,21 +700,23 @@ export class Kayak {
     deck.position.y = 0.36;
     this.boatGroup.add(deck);
 
-    const skin = new THREE.MeshStandardMaterial({ color: '#f3c79a', roughness: 0.8 });
     const shaftMaterial = new THREE.MeshStandardMaterial({ color: '#2b3a4a', roughness: 0.6 });
     // The boat points towards -z: the front paddler sits at -z.
     [-0.75, 0.75].forEach((z, seat) => {
-      const body = new THREE.MeshStandardMaterial({ color: '#8aa4b8', roughness: 0.7 });
-      this.bodies.push(body);
-      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.34, 4, 10), body);
-      torso.position.set(0, 0.72, z);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), skin);
-      head.position.set(0, 1.22, z);
-      this.boatGroup.add(torso, head);
+      const paddler = new Paddler(z);
+      this.paddlers.push(paddler);
+      this.boatGroup.add(paddler.group);
+      // A cockpit rim round the paddler's waist.
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.035, 8, 20), shaftMaterial);
+      rim.rotation.x = Math.PI / 2;
+      rim.scale.set(1, 1.25, 1);
+      rim.position.set(0, 0.44, z);
+      this.boatGroup.add(rim);
 
       // The paddle: a shaft across the boat with a blade at each end; only this paddler's own blade is coloured.
       const paddle = new THREE.Group();
-      paddle.position.set(0, 0.92, z - 0.32);
+      paddle.position.copy(paddler.paddleSpot);
+      this.paddleRest.push(paddle.position.y);
       paddle.rotation.order = 'YZX';
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 8), shaftMaterial);
       shaft.rotation.z = Math.PI / 2;

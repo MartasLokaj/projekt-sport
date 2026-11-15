@@ -1045,6 +1045,19 @@ body, round mitten hands, sturdier legs, chunky shoes).
   "keyboard", ride to the finish). So the SYNC meter and boost are approved; **the partner tick and the phone
   vibrations have never run on a real phone**, and two phones in one boat are still untested. Told the user.
   User asked what is next in the plan; options given (two-phone test, K6 steering strokes, K8 stats, K9 look).
+- User chose **look and sounds (K9)** next: "Pust se do toho".
+- **K9 Look and sounds — built 2026-11-15, waiting for the user's test.** New files: `host/kayak/scenery.ts` (water
+  shader: streaks drifting with the current, lacy foam at the banks, white churning rapids; banks: firs and leafy
+  trees, bushes, stones, reeds, foam collar round rocks), `host/kayak/effects.ts` (`Spray`: drops and rings on the
+  water for blade splashes, drips, wake, bow spray in a boost, bumps), `host/kayak/paddlers.ts` (`Paddler`: our
+  chibi sitting in the cockpit in a yellow life jacket, arms follow the paddle shaft; cheers at the finish). Sky
+  and clouds reused from the beach. Sounds from files we already have (stroke = `golf-splash`, bump = `golf-wall`,
+  gate = `sparkle`, missed = `ui-back`, boost = `jingle-point`, finish = `jingle-win`) plus the river's rush made
+  in code (`sound.setRiver`, louder and brighter in rapids). Tuning: `TUNING.kayak.look` / `.effects` / `.paddler`
+  / `.sounds`, `TUNING.audio.river`. No new asset files. Music stays the lobby's (no kayak track yet: a new CC0
+  file needs the user's yes). No server or phone changes.
+- Checked: browser with keys (water, banks, characters with paddles from the side, splashes, wake, rapids, finish).
+  **NOT checked: the sounds (the test pane is muted) and real phones.**
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 
