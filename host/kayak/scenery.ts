@@ -40,7 +40,7 @@ function waveShape(s: number, d: number, time: number): number {
 /** How high the water is at a spot on the river (s along it, d to the right of the middle) at this time. */
 export function waveHeight(river: River, s: number, d: number, time: number): number {
   const look = TUNING.kayak.look;
-  const edge = 1 - smoothstep(0.7, 1, Math.abs(d) / river.at(s).half);
+  const edge = 1 - smoothstep(0.88, 1, Math.abs(d) / river.at(s).half);
   return waveShape(s, d, time) * (look.waveCalm + look.waveRapids * river.rapidAt(s)) * edge;
 }
 
@@ -57,7 +57,7 @@ const WAVE_GLSL = `
       0.275 * cos(a) - 0.27 * cos(b) + 0.21 * cos(c));
   }
   float waveSize(float across, float rapid) {
-    return (calmAmp + rapidAmp * rapid) * (1.0 - smoothstep(0.7, 1.0, abs(across)));
+    return (calmAmp + rapidAmp * rapid) * (1.0 - smoothstep(0.88, 1.0, abs(across)));
   }`;
 
 export type Water = {
@@ -160,8 +160,8 @@ export function makeWater(river: River): Water {
         float a = abs(vAcross);
         float size = waveSize(vAcross, vRapid);
         vec3 w = wave(vAlong, vSide);
-        // Everything drifts downstream (the middle a little faster than the edges).
-        float drift = vAlong - time * flow * (1.0 - 0.35 * a * a);
+        // Everything drifts downstream, almost as fast by the banks as in the middle.
+        float drift = vAlong - time * flow * (1.0 - 0.1 * a * a);
 
         // Which way the surface faces here: the big waves plus small ripples riding on them.
         vec2 f = normalize(vDir);
@@ -173,8 +173,8 @@ export function makeWater(river: River): Water {
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 view = normalize(cameraPosition - vWorld);
 
-        // Deep in the middle, clear and pale over the shallows by the banks.
-        vec3 colour = mix(deep, shallow, smoothstep(0.45, 1.0, a));
+        // The same colour right across; only a narrow strip by each bank is clear and pale.
+        vec3 colour = mix(deep, shallow, smoothstep(0.8, 1.0, a));
         // Light and shade on the waves: slopes facing the sun are brighter, crests lighter than troughs.
         vec3 steep = normalize(vec3(-big.x * 3.0, 1.0, -big.y * 3.0));
         colour *= 1.0 + 0.7 * (dot(steep, sunDir) - sunDir.y) + clamp(w.x * size * 1.1, -0.18, 0.22);
