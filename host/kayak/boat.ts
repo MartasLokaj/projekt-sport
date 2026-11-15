@@ -19,7 +19,7 @@ export type Push = {
   turned: number;
 };
 
-export type Bump = 'bank' | 'rock';
+export type Bump = 'bank' | 'rock' | 'island';
 
 export class Boat {
   x = 0;
@@ -120,10 +120,10 @@ export class Boat {
 
     const water = TUNING.kayak.river;
     this.time += dt;
-    const flow = river.flowAt(this.s);
+    const flow = river.flowAt(this.s, this.d);
 
     // Rapids shake the boat: it is turned to and fro and pushed sideways (two wobbles that never repeat quite alike).
-    const rough = river.rapidAt(this.s);
+    const rough = river.rapidAt(this.s, this.d);
     if (rough > 0) {
       const turnWobble = Math.sin(this.time * 4.7) * 0.6 + Math.sin(this.time * 7.9 + 1.3) * 0.4;
       const sideWobble = Math.sin(this.time * 3.1 + 2) * 0.6 + Math.sin(this.time * 6.3) * 0.4;
@@ -182,6 +182,21 @@ export class Boat {
       this.heading -= off * cfg.bankStraighten;
       where.d = side * room;
       bump = 'bank';
+    }
+    // The island of a fork: the boat is pushed out to the side it is on, and slides along it.
+    const island = river.islandAt(where.s);
+    if (island && Math.abs(where.d - island.c) < island.w + cfg.radius) {
+      const side = where.d >= island.c ? 1 : -1;
+      const right = rightOf(point.dir);
+      const over = island.w + cfg.radius - Math.abs(where.d - island.c);
+      this.x += right.x * side * over;
+      this.z += right.z * side * over;
+      this.bounceOff(right.x * side, right.z * side);
+      let off = this.heading - point.dir;
+      off = Math.atan2(Math.sin(off), Math.cos(off));
+      this.heading -= off * cfg.bankStraighten;
+      where.d = island.c + side * (island.w + cfg.radius);
+      bump = 'island';
     }
     this.s = where.s;
     this.d = where.d;

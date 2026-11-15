@@ -786,6 +786,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.repeat) return;
     else if (key === 't') showKayakView(kayakView === 'river' ? 'lab' : 'river');
     else if (kayakView === 'river' && (key === 'r' || e.key === 'Enter')) kayak?.restart();
+    else if (kayakView === 'river' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) kayak?.switchCourse(e.key === 'ArrowRight' ? 1 : -1);
     else if (key === 'a') (kayakView === 'river' ? kayak : kayakLab)?.keyStroke(0);
     else if (key === 'l') (kayakView === 'river' ? kayak : kayakLab)?.keyStroke(1);
     return;

@@ -7,7 +7,7 @@ import { makeClouds, makeSky } from '../badminton/venue/sea.ts';
 import { Boat, type Push } from './boat.ts';
 import { Spray } from './effects.ts';
 import { Paddler } from './paddlers.ts';
-import { forwardOf, gateCrossing, rightOf, River } from './river.ts';
+import { COURSES, forwardOf, gateCrossing, rightOf, River, type CourseName } from './river.ts';
 import { makeCanyon, makeWater, waveHeight, type Canyon, type Water } from './scenery.ts';
 import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 
@@ -18,6 +18,8 @@ import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 // On the way: slalom gates (go between the two green poles; a missed gate adds seconds), rapids (faster, white
 // water that shakes the boat) and eddies (the calm ring behind each rock, which slows and turns the boat).
 // The total time (run + penalties) earns a bronze, silver or gold medal.
+// Courses (← → before the start): SHORT, and MEDIUM, which is longer and has forks: an island splits the river
+// into a narrow white-water FAST way and a wide calm SAFE way (a sign on the island's tip shows which is which).
 // Feel (K4): both phones buzz on an in-sync pair, on a bump and when the boost starts (`onCue`).
 // Sync meter (K5): in-sync pairs in a row fill it, an out-of-sync pair takes some back, a stroke alone (steering)
 // changes nothing; a full meter = a few seconds of boost.
@@ -69,6 +71,31 @@ function formatTime(ms: number): string {
   return `${Math.floor(tenths / 600)}:${rest < 10 ? '0' : ''}${rest.toFixed(1)}`;
 }
 
+/** The sign before a fork: SAFE on one half, FAST on the other, each with an arrow to its side. */
+function forkSignTexture(fast: 1 | -1): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 208;
+  const c = canvas.getContext('2d')!;
+  c.font = '900 120px ui-rounded, system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (const side of [-1, 1]) {
+    const isFast = side === fast;
+    c.fillStyle = isFast ? '#e03131' : '#2f9e44';
+    c.fillRect(side < 0 ? 0 : 512, 0, 512, canvas.height);
+    c.fillStyle = '#ffffff';
+    const word = isFast ? 'FAST' : 'SAFE';
+    c.fillText(side < 0 ? `◀ ${word}` : `${word} ▶`, side < 0 ? 256 : 768, 112);
+  }
+  c.strokeStyle = '#ffffff';
+  c.lineWidth = 12;
+  c.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 /** A banner across the river with a word on it. */
 function bannerTexture(text: string, background: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -106,7 +133,12 @@ export class Kayak {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
   private readonly clock = new THREE.Clock();
-  private readonly river = new River();
+  private river = new River();
+  /** Everything that belongs to the course (rebuilt when the course changes). */
+  private world = new THREE.Group();
+  private sun!: THREE.DirectionalLight;
+  /** Which way of a fork the boat is in (to announce it once). */
+  private way: 'fast' | 'safe' | null = null;
   private readonly boat = new Boat();
   private readonly sync = new StrokeSync<Mark>();
   private readonly boatGroup = new THREE.Group();
@@ -168,7 +200,7 @@ export class Kayak {
     this.bigEl = el('div', 'kr-big', this.root);
     const seatsEl = el('div', 'kr-seats', this.root);
     for (let seat = 0; seat < 2; seat++) this.seatEls.push(el('div', 'kr-seat', seatsEl));
-    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · go through the green gates · fill the SYNC meter for a boost · Mac: A front, L back, R again, T stroke test, Esc back');
+    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · go through the green gates · fill the SYNC meter for a boost · Mac: A front, L back, ← → course, R again, T stroke test, Esc back');
     document.body.append(this.root);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -180,6 +212,13 @@ export class Kayak {
     const horizon = TUNING.badminton.beach.skyHorizon;
     this.scene.background = new THREE.Color(horizon);
     this.scene.fog = new THREE.Fog(horizon, 70, 190);
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#d9a57c', 1.5));
+    this.sun = new THREE.DirectionalLight('#fff3d6', 2.2);
+    this.sun.position.set(60, 90, 40);
+    // Sky and clouds (the beach's), carried along with the boat.
+    let cloudSeed = 5;
+    this.sky.add(makeSky(this.sun.position), makeClouds(() => (cloudSeed = (cloudSeed * 16807) % 2147483647) / 2147483647));
+    this.scene.add(this.sun, this.sky, this.spray.group);
     this.buildWorld();
     this.buildBoat();
   }
@@ -218,6 +257,7 @@ export class Kayak {
     this.pairs = this.inSync = this.alone = this.bumps = 0;
     this.penalty = 0;
     this.inRapids = false;
+    this.way = null;
     this.meter = this.boosts = this.streak = this.bestStreak = 0;
     this.gateStates = this.river.gates.map(() => 'open');
     for (const material of this.gateMaterials) material.color.set(GATE_COLOURS.open);
@@ -231,6 +271,32 @@ export class Kayak {
     this.flashEl.classList.remove('show');
     this.timerEl.textContent = '0:00.0';
     this.placeCamera(true);
+  }
+
+  /** ← → before the start (or after the finish): the next or the previous course. */
+  switchCourse(step: 1 | -1): void {
+    if (this.startedAt !== null && this.finishedMs === null) return;
+    const next = COURSES[(COURSES.indexOf(this.river.course) + step + COURSES.length) % COURSES.length];
+    if (next !== this.river.course) this.setCourse(next);
+  }
+
+  /** Builds another course's river and puts the boat at its start. */
+  setCourse(course: CourseName): void {
+    this.scene.remove(this.world);
+    this.world.traverse((thing) => {
+      if (!(thing instanceof THREE.Mesh)) return;
+      thing.geometry.dispose();
+      for (const material of Array.isArray(thing.material) ? thing.material : [thing.material]) {
+        (material as THREE.MeshBasicMaterial).map?.dispose();
+        material.dispose();
+      }
+    });
+    this.world = new THREE.Group();
+    this.gateMaterials.length = 0;
+    this.river = new River(course);
+    this.buildWorld();
+    this.restart();
+    this.flash(`${TUNING.kayak.courses[course].label} course`, 'sync');
   }
 
   setPlayers(players: PlayerInfo[]): void {
@@ -373,7 +439,7 @@ export class Kayak {
       this.judgeGates(was);
       if (bump && this.finishedMs === null) {
         this.bumps++;
-        this.flash(bump === 'rock' ? 'Rock!' : 'Bank!', 'bump');
+        this.flash(bump === 'rock' ? 'Rock!' : bump === 'island' ? 'Island!' : 'Bank!', 'bump');
         this.cue('bump');
         sound.play('golf-wall', TUNING.kayak.sounds.bump);
         this.spray.splash(this.boat.x, this.boat.z, 1.5);
@@ -381,17 +447,23 @@ export class Kayak {
       if (this.startedAt === null && before < 0 && this.boat.s >= 0) this.startedAt = performance.now();
       if (this.startedAt !== null && this.finishedMs === null && this.boat.s >= this.river.length) {
         this.finishedMs = performance.now() - this.startedAt + this.penalty * 1000;
-        const medal = this.finishedMs / 1000 <= TUNING.kayak.run.bronzeSeconds;
+        const medal = this.finishedMs / 1000 <= TUNING.kayak.courses[this.river.course].bronzeSeconds;
         sound.play(medal ? 'jingle-win' : 'jingle-hole-in', TUNING.kayak.sounds.finish);
         for (const paddler of this.paddlers) paddler.setCheering(true);
       }
     }
-    const rough = this.river.rapidAt(this.boat.s) > 0;
-    if (rough && !this.inRapids && this.finishedMs === null) this.flash('Rapids! Hold on', 'bump');
+    const way = this.river.wayAt(this.boat.s, this.boat.d)?.way ?? null;
+    if (way !== 'island' && way !== this.way) {
+      this.way = way;
+      if (way === 'fast') this.flash('FAST way! Hold on', 'bump');
+      else if (way === 'safe') this.flash('SAFE way', 'sync');
+    }
+    const rough = this.river.rapidAt(this.boat.s, this.boat.d) > 0;
+    if (rough && !this.inRapids && way === null && this.finishedMs === null) this.flash('Rapids! Hold on', 'bump');
     this.inRapids = rough;
 
     this.time += dt;
-    const roughness = this.river.rapidAt(this.boat.s);
+    const roughness = this.river.rapidAt(this.boat.s, this.boat.d);
     this.rideWaves(dt);
     this.boatGroup.updateMatrixWorld(true);
     this.updatePaddles(dt, now);
@@ -487,7 +559,7 @@ export class Kayak {
     const fx = TUNING.kayak.effects;
     const f = forwardOf(this.boat.heading);
     const r = rightOf(this.boat.heading);
-    const flow = this.river.flowAt(this.boat.s);
+    const flow = this.river.flowAt(this.boat.s, this.boat.d);
     if (this.boat.boostLeft > 0 && this.finishedMs === null) {
       this.sprayDebt += fx.boostDropsPerSecond * dt;
       for (; this.sprayDebt >= 1; this.sprayDebt--) {
@@ -532,7 +604,7 @@ export class Kayak {
     if (this.finishedMs === null && this.startedAt !== null) this.timerEl.textContent = formatTime(now - this.startedAt + this.penalty * 1000);
     const passed = this.gateStates.filter((state) => state === 'passed').length;
     const distance =
-      `${Math.max(0, Math.min(this.river.length, Math.round(s)))} / ${this.river.length} m · gates ${passed} / ${this.gateStates.length}` +
+      `${TUNING.kayak.courses[this.river.course].label} · ${Math.max(0, Math.min(this.river.length, Math.round(s)))} / ${this.river.length} m · gates ${passed} / ${this.gateStates.length}` +
       (this.penalty > 0 ? ` · +${this.penalty} s` : '');
     if (this.distanceEl.textContent !== distance) this.distanceEl.textContent = distance;
 
@@ -563,18 +635,18 @@ export class Kayak {
     let big = '';
     if (this.finishedMs !== null) {
       const share = this.pairs ? Math.round((this.inSync / this.pairs) * 100) : 0;
-      const run = TUNING.kayak.run;
+      const run = TUNING.kayak.courses[this.river.course];
       const seconds = this.finishedMs / 1000;
       const medal = seconds <= run.goldSeconds ? '🥇 GOLD' : seconds <= run.silverSeconds ? '🥈 SILVER' : seconds <= run.bronzeSeconds ? '🥉 BRONZE' : 'No medal this time';
       const next = seconds <= run.goldSeconds ? '' : ` (${seconds <= run.silverSeconds ? `gold under ${formatTime(run.goldSeconds * 1000)}` : seconds <= run.bronzeSeconds ? `silver under ${formatTime(run.silverSeconds * 1000)}` : `bronze under ${formatTime(run.bronzeSeconds * 1000)}`})`;
       big =
         `${medal} · ${formatTime(this.finishedMs)}${next}\n` +
-        `gates ${passed} / ${this.gateStates.length}${this.penalty > 0 ? ` (+${this.penalty} s)` : ''} · ${share} % in sync · best streak ${this.bestStreak} · ${this.boosts} ${this.boosts === 1 ? 'boost' : 'boosts'} · ${this.bumps} bumps\nEnter = again`;
+        `gates ${passed} / ${this.gateStates.length}${this.penalty > 0 ? ` (+${this.penalty} s)` : ''} · ${share} % in sync · best streak ${this.bestStreak} · ${this.boosts} ${this.boosts === 1 ? 'boost' : 'boosts'} · ${this.bumps} bumps\nEnter = again · ← → other course`;
     } else if (this.startedAt === null) {
       const phones = this.seats.map((p, seat) => (p?.connected ? this.poses[seat] : null)).filter((p): p is Pose => p !== null);
       if (phones.some((p) => !p.ready)) big = 'Hold the phone like a paddle and press Ready';
       else if (phones.some((p) => p.practiceLeft > 0)) big = 'Practice: 4 big strokes each';
-      else big = 'Paddle together to the START line!';
+      else big = 'Paddle together to the START line!\n← → course';
     }
     if (this.bigEl.textContent !== big) this.bigEl.textContent = big;
     this.bigEl.classList.toggle('finish', this.finishedMs !== null);
@@ -592,10 +664,8 @@ export class Kayak {
 
   private buildWorld(): void {
     const river = this.river;
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#d9a57c', 1.5));
-    const sun = new THREE.DirectionalLight('#fff3d6', 2.2);
-    sun.position.set(60, 90, 40);
-    this.scene.add(sun);
+    const scene = this.world;
+    this.scene.add(scene);
 
     // Ribbons along the river: the sandy edge between the water and the canyon walls.
     const ribbon = (inner: (half: number) => number, outer: (half: number) => number, y: number, side: 1 | -1): THREE.BufferGeometry => {
@@ -620,18 +690,14 @@ export class Kayak {
     };
     this.water = makeWater(river);
     this.canyon = makeCanyon(river);
-    this.scene.add(this.water.mesh, this.canyon.group, this.spray.group);
-    // Sky and clouds (the beach's), carried along with the boat.
-    let cloudSeed = 5;
-    this.sky.add(makeSky(sun.position), makeClouds(() => (cloudSeed = (cloudSeed * 16807) % 2147483647) / 2147483647));
-    this.scene.add(this.sky);
+    scene.add(this.water.mesh, this.canyon.group);
     const sand = new THREE.MeshStandardMaterial({ color: '#ecd9a0', roughness: 1 });
-    for (const side of [1, -1] as const) this.scene.add(new THREE.Mesh(ribbon((h) => h, (h) => h + 2.4, 0.22, side), sand));
+    for (const side of [1, -1] as const) scene.add(new THREE.Mesh(ribbon((h) => h, (h) => h + 2.4, 0.22, side), sand));
     // Open water far under everything, so no gaps show past the two ends of the canyon.
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshBasicMaterial({ color: TUNING.kayak.look.waterDeep }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.4, -river.length / 2);
-    this.scene.add(ground);
+    scene.add(ground);
 
     // Rocks.
     const rockMaterial = new THREE.MeshStandardMaterial({ color: '#8d99a6', roughness: 0.95, flatShading: true });
@@ -640,7 +706,7 @@ export class Kayak {
       mesh.position.set(rock.x, rock.r * 0.2, rock.z);
       mesh.rotation.set(rock.s, rock.d, rock.r * 5);
       mesh.scale.y = 0.8;
-      this.scene.add(mesh);
+      scene.add(mesh);
     }
 
     // Eddies: a pale ring on the water behind each rock.
@@ -650,7 +716,7 @@ export class Kayak {
         const ring = new THREE.Mesh(new THREE.RingGeometry(eddy.r * inner, eddy.r * outer, 28), eddyMaterial);
         ring.rotation.x = -Math.PI / 2;
         ring.position.set(eddy.x, 0.07, eddy.z);
-        this.scene.add(ring);
+        scene.add(ring);
       }
     }
 
@@ -671,7 +737,7 @@ export class Kayak {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(gate.gap + 0.2, 0.16, 0.16), material);
       bar.position.y = 2.8;
       group.add(bar);
-      this.scene.add(group);
+      scene.add(group);
     }
 
     // START and FINISH: two posts and a banner across the river.
@@ -698,10 +764,27 @@ export class Kayak {
       line.rotation.x = -Math.PI / 2;
       line.position.y = 0.07;
       group.add(line);
-      this.scene.add(group);
+      scene.add(group);
     };
     gate(0, 'START', '#2f9e44');
     gate(river.length, 'FINISH', '#e8590c');
+
+    // A sign on the upstream tip of each island: which way is FAST and which is SAFE.
+    for (const fork of river.forks) {
+      const s = fork.from + 2.5;
+      const p = river.at(s);
+      const island = river.islandAt(s)!;
+      const side = rightOf(p.dir);
+      const group = new THREE.Group();
+      group.position.set(p.x + side.x * island.c, 0, p.z + side.z * island.c);
+      group.rotation.y = -p.dir;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 5.2, 8), new THREE.MeshStandardMaterial({ color: '#6b4a2e', roughness: 0.9 }));
+      post.position.y = 2.6;
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.85), new THREE.MeshBasicMaterial({ map: forkSignTexture(fork.fast), side: THREE.DoubleSide }));
+      board.position.y = 5.2;
+      group.add(post, board);
+      scene.add(group);
+    }
   }
 
   private buildBoat(): void {

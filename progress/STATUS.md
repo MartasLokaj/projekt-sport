@@ -1070,6 +1070,18 @@ body, round mitten hands, sturdier legs, chunky shoes).
     drawn by the shader (the old wake rings are gone).
   - Checked in the browser with keys (start, calm water, wake, rapids, waterfall, bridges). **NOT checked: how it
     feels in motion at full frame rate, real phones, sounds (unchanged).**
+- User approved the canyon and the even water ("Super"), then asked for: a second, MEDIUM course (longer, forks
+  FAST/SAFE like skiing, more obstacles and gates) and a **kraken** (a "!" blinks ahead, then a tentacle comes up).
+  Plan agreed in two steps: 1 = medium course, 2 = kraken (proposed: 3 spots, medium course only, a hit throws the
+  boat back and spins it, no penalty seconds; the user has not answered those details yet).
+- **Step 1, MEDIUM course — built 2026-11-15, waiting for the user's test.** `TUNING.kayak.courses` (short,
+  medium: 560 m, 11 gates, 17 rocks, 3 rapids, 2 forks; own medals, waterfalls, bridges). `River(course)`:
+  `forks`, `islandAt`, `wayAt`, `shoreAt`; `rapidAt` / `flowAt` now take d too. Fork = the river widens and a rock
+  island splits it: FAST = 5.6 m wide white water with 2 small rocks, SAFE = wide, calm, current 0.35×. Boat bumps
+  the island (`Bump 'island'`). Sign FAST/SAFE on the island's tip. ← → before the start (or after the finish)
+  switches the course (`Kayak.switchCourse` / `setCourse` rebuild the world). Node test: FAST 14.9 s vs SAFE
+  18.6 s through the first fork. Browser with keys: fork, sign, island, both courses. **NOT checked: a whole run
+  of the medium course, medal times (guessed), real phones.**
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

@@ -40,8 +40,8 @@ function waveShape(s: number, d: number, time: number): number {
 /** How high the water is at a spot on the river (s along it, d to the right of the middle) at this time. */
 export function waveHeight(river: River, s: number, d: number, time: number): number {
   const look = TUNING.kayak.look;
-  const edge = 1 - smoothstep(0.88, 1, Math.abs(d) / river.at(s).half);
-  return waveShape(s, d, time) * (look.waveCalm + look.waveRapids * river.rapidAt(s)) * edge;
+  const edge = 1 - smoothstep(0.88, 1, river.shoreAt(s, d));
+  return waveShape(s, d, time) * (look.waveCalm + look.waveRapids * river.rapidAt(s, d)) * edge;
 }
 
 const WAVE_GLSL = `
@@ -56,8 +56,14 @@ const WAVE_GLSL = `
       0.495 * cos(a) + 0.51 * cos(b) + 0.345 * cos(c),
       0.275 * cos(a) - 0.27 * cos(b) + 0.21 * cos(c));
   }
-  float waveSize(float across, float rapid) {
-    return (calmAmp + rapidAmp * rapid) * (1.0 - smoothstep(0.88, 1.0, abs(across)));
+  // How close to a shore: 0 = open water .. 1 = at a bank or at an island's edge (isle = its middle and half width).
+  float shore(float across, float side, vec2 isle) {
+    float a = abs(across);
+    if (isle.y > 0.05) a = max(a, 1.0 - max(0.0, abs(side - isle.x) - isle.y) / 7.0);
+    return a;
+  }
+  float waveSize(float a, float rapid) {
+    return (calmAmp + rapidAmp * rapid) * (1.0 - smoothstep(0.88, 1.0, a));
   }`;
 
 export type Water = {
@@ -69,7 +75,7 @@ export type Water = {
 /** The water: a fine grid along the river that reaches a little under the sandy edge. */
 export function makeWater(river: River): Water {
   const look = TUNING.kayak.look;
-  const ACROSS = 20;
+  const ACROSS = 28;
   const STEP = 0.5;
   const positions: number[] = [];
   const sides: number[] = [];
@@ -77,6 +83,7 @@ export function makeWater(river: River): Water {
   const along: number[] = [];
   const rapid: number[] = [];
   const dirs: number[] = [];
+  const isles: number[] = [];
   const indices: number[] = [];
   const lastS = river.points[river.points.length - 1].s;
   let row = 0;
@@ -84,14 +91,16 @@ export function makeWater(river: River): Water {
     const p = river.at(s);
     const r = rightOf(p.dir);
     const reach = p.half + 1;
+    const island = river.islandAt(s);
     for (let j = 0; j <= ACROSS; j++) {
       const d = reach * ((j / ACROSS) * 2 - 1);
       positions.push(p.x + r.x * d, 0, p.z + r.z * d);
       sides.push(d);
       across.push(d / p.half);
       along.push(s);
-      rapid.push(river.rapidAt(s));
+      rapid.push(river.rapidAt(s, d));
       dirs.push(Math.sin(p.dir), -Math.cos(p.dir));
+      isles.push(island?.c ?? 0, island?.w ?? 0);
     }
     if (row === 0) continue;
     for (let j = 0; j < ACROSS; j++) {
@@ -107,6 +116,7 @@ export function makeWater(river: River): Water {
   geometry.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
   geometry.setAttribute('rapid', new THREE.Float32BufferAttribute(rapid, 1));
   geometry.setAttribute('flowDir', new THREE.Float32BufferAttribute(dirs, 2));
+  geometry.setAttribute('isle', new THREE.Float32BufferAttribute(isles, 2));
   geometry.setIndex(indices);
 
   const material = new THREE.ShaderMaterial({
@@ -131,14 +141,14 @@ export function makeWater(river: River): Water {
       },
     ]),
     vertexShader: `
-      attribute float side; attribute float across; attribute float along; attribute float rapid; attribute vec2 flowDir;
-      varying float vSide; varying float vAcross; varying float vAlong; varying float vRapid; varying vec2 vDir; varying vec3 vWorld;
+      attribute float side; attribute float across; attribute float along; attribute float rapid; attribute vec2 flowDir; attribute vec2 isle;
+      varying float vSide; varying float vAcross; varying float vAlong; varying float vRapid; varying vec2 vDir; varying vec3 vWorld; varying vec2 vIsle;
       ${WAVE_GLSL}
       #include <fog_pars_vertex>
       void main() {
-        vSide = side; vAcross = across; vAlong = along; vRapid = rapid; vDir = flowDir;
+        vSide = side; vAcross = across; vAlong = along; vRapid = rapid; vDir = flowDir; vIsle = isle;
         vec3 p = position;
-        p.y += wave(along, side).x * waveSize(across, rapid);
+        p.y += wave(along, side).x * waveSize(shore(across, side, isle), rapid);
         vWorld = p;
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
@@ -147,7 +157,7 @@ export function makeWater(river: River): Water {
     fragmentShader: `
       uniform vec3 deep; uniform vec3 shallow; uniform vec3 streak; uniform vec3 foam; uniform vec3 skyTint; uniform vec3 wallTint;
       uniform float flow; uniform float rapidFlow; uniform vec3 sunDir; uniform vec4 boat; uniform float boatSpeed;
-      varying float vSide; varying float vAcross; varying float vAlong; varying float vRapid; varying vec2 vDir; varying vec3 vWorld;
+      varying float vSide; varying float vAcross; varying float vAlong; varying float vRapid; varying vec2 vDir; varying vec3 vWorld; varying vec2 vIsle;
       ${WAVE_GLSL}
       #include <fog_pars_fragment>
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -157,8 +167,8 @@ export function makeWater(river: River): Water {
         return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
       }
       void main() {
-        float a = abs(vAcross);
-        float size = waveSize(vAcross, vRapid);
+        float a = shore(vAcross, vSide, vIsle);
+        float size = waveSize(a, vRapid);
         vec3 w = wave(vAlong, vSide);
         // Everything drifts downstream, almost as fast by the banks as in the middle.
         float drift = vAlong - time * flow * (1.0 - 0.1 * a * a);
@@ -314,6 +324,9 @@ export function makeCanyon(river: River): Canyon {
   const dummy = new THREE.Object3D();
   const lastS = river.points[river.points.length - 1].s;
   const columns = Math.floor((lastS - river.firstS) / GRID) + 1;
+  const plan = TUNING.kayak.courses[river.course];
+  /** The counts in the tuning are for the short course: a longer one gets more, as thickly. */
+  const many = (count: number): number => Math.round((count * (lastS - river.firstS)) / 371);
   const flat = (colour: string): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: colour, roughness: 1, flatShading: true });
 
   // The walls. grid[side][column][row].
@@ -371,13 +384,15 @@ export function makeCanyon(river: River): Canyon {
   crown.translate(0, 2.8, 0);
   const crownTop = new THREE.ConeGeometry(1, 2.4, 7);
   crownTop.translate(0, 4.4, 0);
-  const pines = look.rimPines + look.ledgePines + look.lowPines;
+  const rimPines = many(look.rimPines);
+  const ledgePines = many(look.ledgePines);
+  const pines = rimPines + ledgePines + many(look.lowPines);
   const crowns = new THREE.InstancedMesh(crown, flat(look.fir), pines);
   const tops = new THREE.InstancedMesh(crownTop, flat(look.fir), pines);
   const trunks = new THREE.InstancedMesh(trunk, flat(look.trunk), pines);
   for (let i = 0; i < pines; i++) {
     const s = river.firstS + random() * span;
-    const kind = i < look.rimPines ? 0 : i < look.rimPines + look.ledgePines ? 1 : 2;
+    const kind = i < rimPines ? 0 : i < rimPines + ledgePines ? 1 : 2;
     const at = kind === 0 ? onWall(anySide(), s, 5, 0.03 + random() * 0.3) : kind === 1 ? onWall(anySide(), s, 3, 0.3 + random() * 0.5) : onWall(anySide(), s, 1, 0.35 + random() * 0.4);
     const fits = kind === 0 || at.width > (kind === 1 ? 1.6 : 1.2);
     dummy.position.set(at.x, at.y - 0.1, at.z);
@@ -405,7 +420,7 @@ export function makeCanyon(river: River): Canyon {
   };
 
   // Bushes: on the two ledges and along the rim.
-  scatter(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.6, 1), flat(look.bush), look.bushes), (i) => {
+  scatter(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.6, 1), flat(look.bush), many(look.bushes)), (i) => {
     const row = [1, 3, 5][i % 3];
     const at = onWall(anySide(), river.firstS + random() * span, row, row === 5 ? random() * 0.08 : 0.2 + random() * 0.6);
     const size = at.width > 1 ? 0.5 + random() * 0.8 : 0;
@@ -415,7 +430,7 @@ export function makeCanyon(river: River): Canyon {
   });
 
   // Boulders fallen to the foot of the walls.
-  scatter(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), flat(look.boulder), look.boulders), () => {
+  scatter(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), flat(look.boulder), many(look.boulders)), () => {
     const at = spot(1.5, 2.5);
     const size = 0.5 + random() * 0.9;
     dummy.position.set(at.x, 0.25 + size * 0.25, at.z);
@@ -424,7 +439,7 @@ export function makeCanyon(river: River): Canyon {
   });
 
   // Stones on the sandy edge.
-  scatter(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.32, 0), flat(look.stone), look.stones), () => {
+  scatter(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.32, 0), flat(look.stone), many(look.stones)), () => {
     const at = spot(0.3, 2);
     const size = 0.5 + random() * 1.3;
     dummy.position.set(at.x, 0.24, at.z);
@@ -436,12 +451,82 @@ export function makeCanyon(river: River): Canyon {
   const blade = new THREE.ConeGeometry(0.05, 1, 4);
   blade.translate(0, 0.5, 0);
   let clump = { x: 0, z: 0 };
-  scatter(new THREE.InstancedMesh(blade, flat(look.reed), look.reeds), (i) => {
+  scatter(new THREE.InstancedMesh(blade, flat(look.reed), many(look.reeds)), (i) => {
     if (i % 7 === 0) clump = spot(-0.5, 0.4);
     dummy.position.set(clump.x + (random() - 0.5) * 0.9, 0, clump.z + (random() - 0.5) * 0.9);
     dummy.rotation.set((random() - 0.5) * 0.3, random() * 6.28, (random() - 0.5) * 0.3);
     dummy.scale.set(1, 0.9 + random() * 1.1, 1);
   });
+
+  // The island of each fork: a low rock mesa with rounded tips, a few small pines and bushes on top.
+  const islandRock = rock.clone();
+  islandRock.side = THREE.DoubleSide;
+  const onIsland = river.forks.length * 9;
+  const isleCrowns = new THREE.InstancedMesh(crown, flat(look.fir), onIsland);
+  const isleTops = new THREE.InstancedMesh(crownTop, flat(look.fir), onIsland);
+  const isleTrunks = new THREE.InstancedMesh(trunk, flat(look.trunk), onIsland);
+  const isleBushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.6, 1), flat(look.bush), onIsland);
+  let planted = 0;
+  for (const fork of river.forks) {
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const cuts: number[] = [fork.from + 0.02, fork.from + 0.3];
+    for (let s = fork.from + 1; s < fork.to - 0.5; s++) cuts.push(s);
+    cuts.push(fork.to - 0.3, fork.to - 0.02);
+    /** How high the island's top is at s (lower at the tips). */
+    const topAt = (s: number, w: number): number => (2.6 + 0.5 * wob(s * 0.6, 3)) * Math.min(1, w / 1.6);
+    cuts.forEach((s, i) => {
+      const island = river.islandAt(s)!;
+      const p = river.at(s);
+      const r = rightOf(p.dir);
+      const top = topAt(s, island.w);
+      // Across the island: foot under water, shoulder, top, top, shoulder, foot.
+      const section: [number, number][] = [
+        [-1, -0.3],
+        [-0.82 + 0.06 * wob(s, 1), top * 0.72],
+        [-0.55 + 0.08 * wob(s * 0.8, 2), top],
+        [0.55 + 0.08 * wob(s * 0.8, 4), top],
+        [0.82 + 0.06 * wob(s, 5), top * 0.72],
+        [1, -0.3],
+      ];
+      section.forEach(([share, y], j) => {
+        const d = island.c + share * island.w;
+        positions.push(p.x + r.x * d, y, p.z + r.z * d);
+        uvs.push(s / 7 + j * 0.37, y / STRATA_SPAN);
+      });
+      if (i === 0) return;
+      for (let j = 0; j < 5; j++) {
+        const a = (i - 1) * 6 + j;
+        const b = i * 6 + j;
+        indices.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    group.add(new THREE.Mesh(geometry, islandRock));
+    for (let k = 0; k < 9; k++, planted++) {
+      const s = fork.from + 12 + random() * (fork.to - fork.from - 24);
+      const island = river.islandAt(s)!;
+      const p = river.at(s);
+      const r = rightOf(p.dir);
+      const d = island.c + (random() - 0.5) * island.w * 0.7;
+      dummy.position.set(p.x + r.x * d, topAt(s, island.w) - 0.08, p.z + r.z * d);
+      dummy.rotation.set(0, random() * 6.28, 0);
+      dummy.scale.setScalar(0.3 + random() * 0.25);
+      dummy.updateMatrix();
+      for (const mesh of [isleCrowns, isleTops, isleTrunks]) mesh.setMatrixAt(planted, dummy.matrix);
+      const e = island.c + (random() - 0.5) * island.w * 0.8;
+      dummy.position.set(p.x + r.x * e + (random() - 0.5) * 3, topAt(s, island.w) + 0.1, p.z + r.z * e + (random() - 0.5) * 3);
+      dummy.scale.set(0.9 + random() * 0.6, 0.6, 0.8 + random() * 0.5);
+      dummy.updateMatrix();
+      isleBushes.setMatrixAt(planted, dummy.matrix);
+    }
+  }
+  if (onIsland > 0) group.add(isleCrowns, isleTops, isleTrunks, isleBushes);
 
   // A white collar of foam where the water breaks on each rock.
   const foam = new THREE.MeshBasicMaterial({ color: look.foam, transparent: true, opacity: 0.75, depthWrite: false });
@@ -491,7 +576,7 @@ export function makeCanyon(river: River): Canyon {
   });
   const mist = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false });
   const puffs: { mesh: THREE.Mesh; base: number; phase: number }[] = [];
-  for (const { s, side } of look.waterfalls) {
+  for (const { s, side } of plan.waterfalls) {
     const wall = grid.get(side)!;
     const i = Math.max(0, Math.min(columns - 2, Math.round((s - river.firstS) / GRID)));
     const positions: number[] = [];
@@ -546,7 +631,7 @@ export function makeCanyon(river: River): Canyon {
   // Rope bridges from one upper ledge to the other: planks on a sagging line, two hand ropes on posts.
   const plankMaterial = flat(look.plank);
   const ropeMaterial = new THREE.MeshStandardMaterial({ color: look.rope, roughness: 1 });
-  for (const s of look.bridges) {
+  for (const s of plan.bridges) {
     const from = onWall(-1, s, 4, 0.3);
     const to = onWall(1, s, 4, 0.3);
     const length = Math.hypot(to.x - from.x, to.z - from.z);

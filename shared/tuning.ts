@@ -1629,6 +1629,65 @@ export const TUNING = {
       eddyBackflow: 1.3,
       eddyDrag: 0.9,
       eddyTurnDeg: 30,
+      /**
+       * Forks (a course lists where): the river grows wider by `forkExtra` metres on each side and a rock island
+       * (`islandHalf` = half its width, rounded tips `islandTip` metres long) splits it in two. The FAST way is
+       * `fastWidth` metres wide, white water with a few small rocks (`fastRocks`, radius `fastRockRadius`); the
+       * SAFE way is wide and calm, but its current is only `safeFlowTimes` of the usual.
+       */
+      forkExtra: 5,
+      islandHalf: 3,
+      islandTip: 9,
+      fastWidth: 5.6,
+      fastRocks: 2,
+      fastRockRadius: 0.6,
+      safeFlowTimes: 0.35,
+    },
+    /**
+     * The courses (← → before the start picks one). `river` = what differs from the settings above; `forks`: at =
+     * where the island starts (metres), length, fast = which side the FAST way is on (-1 left, 1 right);
+     * waterfalls (side: -1 left wall, 1 right wall) and rope bridges at these metres; medals: the total time
+     * (run + penalties) in seconds must be at most this.
+     */
+    courses: {
+      short: {
+        label: 'SHORT',
+        river: {},
+        forks: [] as { at: number; length: number; fast: number }[],
+        waterfalls: [
+          { s: 20, side: 1 },
+          { s: 66, side: -1 },
+          { s: 124, side: 1 },
+          { s: 184, side: -1 },
+          { s: 248, side: 1 },
+        ],
+        bridges: [44, 150, 276],
+        goldSeconds: 95,
+        silverSeconds: 115,
+        bronzeSeconds: 140,
+      },
+      medium: {
+        label: 'MEDIUM',
+        river: { seed: 29, length: 560, gateEvery: 27, rockEvery: 23, rapids: 4 },
+        forks: [
+          { at: 150, length: 75, fast: 1 },
+          { at: 385, length: 80, fast: -1 },
+        ],
+        waterfalls: [
+          { s: 24, side: -1 },
+          { s: 92, side: 1 },
+          { s: 138, side: -1 },
+          { s: 250, side: 1 },
+          { s: 318, side: -1 },
+          { s: 372, side: 1 },
+          { s: 486, side: -1 },
+          { s: 530, side: 1 },
+        ],
+        bridges: [60, 128, 270, 350, 500],
+        goldSeconds: 170,
+        silverSeconds: 205,
+        bronzeSeconds: 250,
+      },
     },
     /** The river screen (host/kayak/Kayak.ts). */
     run: {
@@ -1641,10 +1700,6 @@ export const TUNING = {
       cameraTurnShare: 0.55,
       /** "IN SYNC!" and the other flashes stay this long (milliseconds). */
       flashMs: 900,
-      /** Medals: the total time (run + penalties) in seconds must be at most this. */
-      goldSeconds: 95,
-      silverSeconds: 115,
-      bronzeSeconds: 140,
     },
     /** Feeling the partner on the phone (K4): vibrations in milliseconds (a list = buzz, pause, buzz…). Android only. */
     feel: {
@@ -1703,16 +1758,7 @@ export const TUNING = {
       wallHeightVary: 3.5,
       strata: ['#c8683e', '#e2915a', '#f1b77c', '#d77c48', '#b9583a', '#f4cb95', '#cf7446'],
       wet: '#8f4a34',
-      /** Waterfalls down the walls (s = metres along the river, side: -1 left, 1 right) and rope bridges across. */
-      waterfalls: [
-        { s: 20, side: 1 },
-        { s: 66, side: -1 },
-        { s: 124, side: 1 },
-        { s: 184, side: -1 },
-        { s: 248, side: 1 },
-      ],
       waterfallSpeed: 7,
-      bridges: [44, 150, 276],
       bridgeSag: 1.3,
       plank: '#a9794d',
       rope: '#6b4a2e',
