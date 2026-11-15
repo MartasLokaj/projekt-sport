@@ -1,6 +1,6 @@
 # Project status — read this first in a new chat
 
-Last updated: 2026-11-14. Read `CLAUDE.md` and `SPEC.md` too (SPEC is the source of truth; this file is the
+Last updated: 2026-11-15. Read `CLAUDE.md` and `SPEC.md` too (SPEC is the source of truth; this file is the
 running log of where we are, what the user decided, and what comes next).
 Short overview for the user (in Czech: % done, what is missing, optimisation ideas): `progress/OVERVIEW.md` — keep it
 up to date too.
@@ -1041,6 +1041,10 @@ body, round mitten hands, sturdier legs, chunky shoes).
   kayak seats, host cues only from the host) and the browser with keys (meter fills, boost on the 6th pair, apart
   −2, alone no change). **NOT checked: real phones — whether the tick arrives fast enough to feel as rhythm, and
   whether the user's phones vibrate at all.** No sound for the boost yet (K9).
+- **K4 + K5: user says "funguje" (2026-11-15), but the log shows keyboard only** (150 pairs, front and back both
+  "keyboard", ride to the finish). So the SYNC meter and boost are approved; **the partner tick and the phone
+  vibrations have never run on a real phone**, and two phones in one boat are still untested. Told the user.
+  User asked what is next in the plan; options given (two-phone test, K6 steering strokes, K8 stats, K9 look).
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 
