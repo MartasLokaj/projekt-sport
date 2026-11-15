@@ -10,6 +10,7 @@ import { Ski } from './ski/Ski.ts';
 import { Lab } from './lab/Lab.ts';
 import { StrokeLab } from './kayak/StrokeLab.ts';
 import { Kayak } from './kayak/Kayak.ts';
+import type { CourseName } from './kayak/river.ts';
 import { Flash } from './ui/transition.ts';
 import { sound, type MusicName } from './audio/sound.ts';
 import { Podium, type PodiumShow } from './results/Podium.ts';
@@ -100,7 +101,7 @@ function enterGame(id: string, show: () => void | Promise<void>): void {
   transition(async () => {
     hub?.select(id);
     sound.play('ui-play');
-    sound.playMusic(id === 'curling' || id === 'ski' ? 'lobby' : (id as MusicName)); // (no curling or ski music yet)
+    sound.playMusic(id === 'curling' || id === 'ski' || id === 'kayak' ? 'lobby' : (id as MusicName)); // (no curling, ski or kayak music yet)
     lobbyScreen.classList.add('diving');
     const dive = hub?.diveIn();
     // The flash starts while the camera is still flying, so the dive ends in white without stopping.
@@ -464,12 +465,66 @@ setup.onStart = (values) => {
     skiChoice.tracks = values.tracks === 'on';
     lobbyUi.setCpuLevel(values.level as CpuLevel);
     send({ type: 'ski_mode', on: true });
+  } else if (game === 'kayak') {
+    kayakChoice.course = values.course as CourseName;
+    kayakChoice.rivals = Number(values.rivals);
+    lobbyUi.setCpuLevel(values.level as CpuLevel);
+    send({ type: 'kayak_mode', on: true });
   }
 };
 
-// Kayak (KAYAK.md): K in the lobby opens the river run (two paddlers in one boat); T switches to the stroke test
-// (two paddles and a timeline) and back. Phones become paddles (the server's kayak mode); Esc or K goes back to
-// the cube. No cube side yet (that is phase K12).
+// Kayak (KAYAK.md): the Kayak side of the cube → Play opens its setup screen (course, computer boats, their
+// level) → Start. K in the lobby is a shortcut straight into the river with the last choices. In the river T
+// switches to the stroke test (two paddles and a timeline) and back. Phones become paddles (the server's kayak
+// mode); Esc or K goes back to the cube.
+/** The kayak choices, kept while the page is open. */
+const kayakChoice: { course: CourseName; rivals: number } = { course: 'short', rivals: 3 };
+
+function kayakSetup(): SetupInfo {
+  return {
+    game: 'kayak',
+    title: 'Kayak',
+    accent: '#ff9d3c',
+    seats: 2,
+    note: 'Hold the phone like the middle of a paddle. The first phone paddles on the left, the second on the right.',
+    rows: [
+      {
+        id: 'course',
+        label: 'River',
+        column: 'left',
+        value: kayakChoice.course,
+        options: [
+          { id: 'short', label: 'Short river', detail: '300 m · gates, rocks, rapids' },
+          { id: 'medium', label: 'Medium river', detail: '560 m · forks FAST / SAFE, the kraken' },
+        ],
+      },
+      {
+        id: 'level',
+        label: 'Computer boats',
+        column: 'left',
+        value: lobbyUi.cpuLevel,
+        options: [
+          { id: 'easy', label: 'Easy', detail: 'Paddle slowly, often out of sync' },
+          { id: 'normal', label: 'Normal', detail: 'A fair race' },
+          { id: 'pro', label: 'Pro', detail: 'Fast and nearly always in sync' },
+        ],
+      },
+      {
+        id: 'rivals',
+        label: 'Boats to race',
+        column: 'middle',
+        value: String(kayakChoice.rivals),
+        options: [
+          { id: '3', label: '3 boats' },
+          { id: '2', label: '2 boats' },
+          { id: '1', label: '1 boat' },
+          { id: '0', label: 'None', detail: 'Just you and the clock' },
+        ],
+      },
+    ],
+  };
+}
+
 const kayakLab = new StrokeLab();
 kayakLab.onPair = (entry) => send({ type: 'kayak_log', entry });
 let kayak: Kayak | null = null;
@@ -487,6 +542,7 @@ function showKayakView(view: 'river' | 'lab'): void {
       if (import.meta.env.DEV) Object.assign(window, { kayak }); // for debugging in the browser console
     }
     kayak.setPlayers(players);
+    kayak.setRace(kayakChoice.course, kayakChoice.rivals, lobbyUi.cpuLevel);
     kayak.start();
   } else {
     kayak?.stop();
@@ -499,14 +555,16 @@ function showKayak(on: boolean): void {
   if (on === kayakOpen) return;
   kayakOpen = on;
   if (on) {
-    lobbyScreen.hidden = true;
-    hub?.stop();
-    showKayakView('river');
+    if (setup.open) closeSetup();
+    enterGame('kayak', () => {
+      lobbyScreen.hidden = true;
+      showKayakView('river');
+    });
   } else {
-    kayakLab.stop();
-    kayak?.stop();
-    lobbyScreen.hidden = false;
-    hub?.start();
+    leaveGame('kayak', () => {
+      kayakLab.stop();
+      kayak?.stop();
+    });
   }
 }
 
@@ -536,6 +594,10 @@ function startSelected(): void {
   }
   if (hub?.selected?.id === 'ski') {
     openSetup(skiSetup());
+    return;
+  }
+  if (hub?.selected?.id === 'kayak') {
+    openSetup(kayakSetup());
     return;
   }
   send({ type: 'start_game', firstHole: firstHoleForTesting(), course: lobbyUi.course });

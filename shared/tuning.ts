@@ -1671,6 +1671,36 @@ export const TUNING = {
       hitVolume: 1,
     },
     /**
+     * The computer's boats to race against (up to 3). They start beside the player (`lanes` = metres to the
+     * right of the middle, `backs` = metres behind the player's boat) and go when the player's first stroke
+     * lands. Every `strokeEvery` seconds both paddlers stroke (`size` of a full stroke; `together` = how often the
+     * pair is in sync and gets the bonus); when the boat points more than `steerDeg` off its line, only one
+     * paddles, to turn it. They aim `lookAhead` metres ahead: through the gates, round rocks and the kraken, and
+     * into the FAST or SAFE way (`fastShare` = how often FAST). A boat more than `leadRest` metres ahead of the
+     * player eases off (`restTimes` slower strokes), one more than `behindRush` behind hurries (`rushTimes`).
+     * Boats bump each other when their middles are closer than 2 × `radius`.
+     */
+    rivals: {
+      names: ['Red', 'Green', 'Purple'],
+      colours: ['#e03131', '#37b24d', '#7048e8'],
+      lanes: [-4, 4, 0],
+      backs: [0, 0, 6],
+      levels: {
+        easy: { strokeEvery: 1.6, size: 0.72, together: 0.5, fastShare: 0.2 },
+        normal: { strokeEvery: 1.3, size: 0.85, together: 0.75, fastShare: 0.5 },
+        pro: { strokeEvery: 1.05, size: 0.95, together: 0.95, fastShare: 0.85 },
+      },
+      steerDeg: 9,
+      lookAhead: 8,
+      leadRest: 28,
+      restTimes: 1.5,
+      behindRush: 28,
+      rushTimes: 0.8,
+      radius: 0.85,
+      /** Drawn only this close to the player's boat (metres). */
+      showWithin: 120,
+    },
+    /**
      * Monkeys round the river: `perBridge` hang under each rope bridge and go hand over hand along it
      * (`hangSpeed` m/s); `walkersPer100m` walk to and fro on the rock ledges (`walkSpeed` m/s, a stretch of
      * `walkStretch` metres). They are `size` times a 1 m monkey and are only drawn within `showWithin` metres.

@@ -1102,6 +1102,22 @@ body, round mitten hands, sturdier legs, chunky shoes).
   reuse `ui-select` (throw) and `shuttle-sand` (hit). Checked in the browser with keys (hanging monkey close up,
   walkers, a forced throw and hit, the banana overlay). **NOT checked: sounds, real phones, how often bananas hit
   in a real run.**
+- User: monkeys OK ("oka"), then: add other boats to race against, and make Kayak an official game on the cube.
+- **Rival boats + cube side (K11/K12 in part) — built 2026-11-15, waiting for the user's test.**
+  - Rivals: `host/kayak/rivals.ts` (`Rival`: a real `Boat` moved only by its two paddlers' strokes; picks a
+    line through gates, round rocks and the kraken, one way per fork; one paddler alone to turn; eases off / hurries
+    by distance to the player; `bumpBoats`), `host/kayak/rivalBoats.ts` (the look), `TUNING.kayak.rivals`
+    (levels easy / normal / pro). They go on the players' first stroke ("GO!"). Standings top left, place in
+    the finish text. Kraken throws them too; bananas only hit the players. Node race: short normal about
+    95–110 s, medium normal about 175–185 s; they miss a gate or bump now and then.
+  - Cube: side `kayak` replaces `mystery-3` (`kayakWorld` in `faces.ts`, icon in `lobbyUi.ts`), Play opens the
+    setup screen (`kayakSetup()` in `host/main.ts`: river, computer level, 0–3 boats), dive in / pull out
+    like the other games. K in the lobby still works as a shortcut.
+  - Found and fixed: the setup screen stayed invisible (`#setup.is-open` lost to `#lobby-screen > #setup` in
+    `lobby.css`); this affected the Skiing setup too in this checkout.
+  - Checked: Node race, browser offline page (cube side, card, setup screen, race with keys, standings).
+    **NOT checked: Start from the setup screen through the real server, a rival boat close up, real phones.**
+    Known: the setup's empty seats say "Computer fills the empty seat" (in Kayak it is the Mac key).
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

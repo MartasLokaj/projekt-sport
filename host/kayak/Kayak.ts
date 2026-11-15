@@ -8,6 +8,8 @@ import { Boat, type Push } from './boat.ts';
 import { Spray } from './effects.ts';
 import { Kraken } from './kraken.ts';
 import { Monkeys } from './monkeys.ts';
+import { RivalBoat } from './rivalBoats.ts';
+import { bumpBoats, Rival, type RivalLevel } from './rivals.ts';
 import { Paddler } from './paddlers.ts';
 import { COURSES, forwardOf, gateCrossing, rightOf, River, type CourseName } from './river.ts';
 import { makeCanyon, makeWater, waveHeight, type Canyon, type Water } from './scenery.ts';
@@ -26,6 +28,8 @@ import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 // seconds; a boat that touches it is thrown back and spun (kraken.ts).
 // Monkeys (monkeys.ts): they go hand over hand under the rope bridges and stroll on the ledges; now and then one
 // throws a banana, and a boat it hits has a banana over the picture for two seconds.
+// Race: up to three computer boats (rivals.ts, rivalBoats.ts) start beside the players' boat and go on the
+// players' first stroke; the standings show who leads, the finish says which place the players took.
 // Feel (K4): both phones buzz on an in-sync pair, on a bump and when the boost starts (`onCue`).
 // Sync meter (K5): in-sync pairs in a row fill it, an out-of-sync pair takes some back, a stroke alone (steering)
 // changes nothing; a full meter = a few seconds of boost.
@@ -158,6 +162,14 @@ export class Kayak {
   private water: Water | null = null;
   private canyon: Canyon | null = null;
   private monkeys: Monkeys | null = null;
+  /** The computer's boats, how many and how good they are; the performance time the race began (null = not yet). */
+  private rivals: RivalBoat[] = [];
+  private rivalCount = 3;
+  private rivalLevel: RivalLevel = 'normal';
+  private goAt: number | null = null;
+  /** The players' place at the finish (1 = won). */
+  private place: number | null = null;
+  private readonly standingsEl: HTMLElement;
   private readonly bananaEl: HTMLElement;
   /** Performance time until which the banana covers the picture (0 = not). */
   private bananaUntil = 0;
@@ -210,6 +222,7 @@ export class Kayak {
     this.meterEl = el('div', 'kr-meter', top);
     this.meterFillEl = el('div', 'kr-meter-fill', this.meterEl);
     this.meterTextEl = el('div', 'kr-meter-text', this.meterEl, 'SYNC');
+    this.standingsEl = el('div', 'kr-standings', this.root);
     this.flashEl = el('div', 'kr-flash', this.root);
     this.bigEl = el('div', 'kr-big', this.root);
     this.bananaEl = el('div', 'kr-banana', this.root);
@@ -237,6 +250,7 @@ export class Kayak {
     this.scene.add(this.sun, this.sky, this.spray.group, this.kraken.group);
     this.buildWorld();
     this.buildBoat();
+    this.buildRivals();
   }
 
   // ---------- Public ----------
@@ -275,6 +289,9 @@ export class Kayak {
     this.inRapids = false;
     this.way = null;
     this.kraken.reset();
+    this.goAt = null;
+    this.place = null;
+    for (const boat of this.rivals) boat.rival.place();
     this.monkeys?.reset();
     this.bananaUntil = 0;
     this.bananaEl.classList.remove('show');
@@ -317,8 +334,34 @@ export class Kayak {
     this.gateMaterials.length = 0;
     this.river = new River(course);
     this.buildWorld();
+    this.buildRivals();
     this.restart();
     this.flash(`${TUNING.kayak.courses[course].label} course`, 'sync');
+  }
+
+  /** The choices from the setup screen: which river, how many computer boats and how good they are. */
+  setRace(course: CourseName, rivals: number, level: RivalLevel): void {
+    if (course !== this.river.course) this.setCourse(course);
+    this.setRivals(rivals, level);
+  }
+
+  /** How many computer boats race (0 to 3) and how good they are. Starts the run again. */
+  setRivals(count: number, level: RivalLevel): void {
+    this.rivalCount = Math.max(0, Math.min(3, Math.round(count)));
+    this.rivalLevel = level;
+    this.buildRivals();
+    this.restart();
+  }
+
+  private buildRivals(): void {
+    for (const boat of this.rivals) this.scene.remove(boat.group);
+    this.rivals = Array.from({ length: this.rivalCount }, (_, i) => new RivalBoat(new Rival(this.river, i, this.rivalLevel), i));
+    for (const boat of this.rivals) this.scene.add(boat.group);
+  }
+
+  /** Seconds since the race began (the players' first stroke); 0 before it. */
+  private get raceTime(): number {
+    return this.goAt === null ? 0 : (performance.now() - this.goAt) / 1000;
   }
 
   setPlayers(players: PlayerInfo[]): void {
@@ -367,6 +410,10 @@ export class Kayak {
 
   private addStroke(seat: Seat, size: number, at: number, power: number): void {
     if (this.finishedMs !== null) return;
+    if (this.goAt === null) {
+      this.goAt = performance.now();
+      if (this.rivals.length > 0) this.flash('GO!', 'sync');
+    }
     const push = this.boat.stroke(seat, size);
     const mark: Mark = { seat, side: seat === 0 ? 'left' : 'right', strength: power, at, push };
     const pair = this.sync.add(mark);
@@ -491,33 +538,59 @@ export class Kayak {
     }
   }
 
+  /** The computer boats paddle on, and all the boats bump each other. */
+  private stepRivals(): void {
+    if (this.goAt === null) return;
+    const hazard = this.kraken.asleep ? null : { x: this.kraken.x, z: this.kraken.z, r: 3 };
+    const time = this.raceTime;
+    this.rivals.forEach(({ rival }, i) => {
+      rival.step(STEP, time, this.boat.s, hazard);
+      this.hitKraken(rival.boat, false);
+      bumpBoats(this.boat, rival.boat);
+      for (let j = i + 1; j < this.rivals.length; j++) bumpBoats(rival.boat, this.rivals[j].rival.boat);
+    });
+  }
+
+  /** Draws the computer boats on the waves, with a splash where a paddle goes in. */
+  private updateRivals(dt: number): void {
+    const within = TUNING.kayak.rivals.showWithin;
+    for (const boat of this.rivals) {
+      const b = boat.rival.boat;
+      const near = Math.hypot(b.x - this.boat.x, b.z - this.boat.z) < within;
+      const splash = boat.update(dt, this.raceTime, near ? waveHeight(this.river, b.s, b.d, this.time) : 0, near);
+      if (splash) this.spray.splash(splash.x, splash.z, 0.6, b.vx * 0.4, b.vz * 0.4);
+    }
+  }
+
   /** The tentacle is solid: a boat that touches it is thrown back upstream and spun. */
-  private hitKraken(): void {
-    if (!this.kraken.solid || this.finishedMs !== null) return;
+  private hitKraken(boat: Boat, mine: boolean): void {
+    if (!this.kraken.solid || (mine && this.finishedMs !== null)) return;
     const cfg = TUNING.kayak.kraken;
-    const dx = this.boat.x - this.kraken.x;
-    const dz = this.boat.z - this.kraken.z;
+    const dx = boat.x - this.kraken.x;
+    const dz = boat.z - this.kraken.z;
     const reach = cfg.radius + TUNING.kayak.boat.radius;
     const distance = Math.hypot(dx, dz);
     if (distance >= reach) return;
     const nx = distance > 1e-6 ? dx / distance : 0;
     const nz = distance > 1e-6 ? dz / distance : 1;
-    this.boat.x = this.kraken.x + nx * reach;
-    this.boat.z = this.kraken.z + nz * reach;
-    if (this.sinceKnock < 1) return;
-    this.sinceKnock = 0;
+    boat.x = this.kraken.x + nx * reach;
+    boat.z = this.kraken.z + nz * reach;
+    // Thrown only when it ran into it (the players' boat at most once a second).
+    if (mine ? this.sinceKnock < 1 : boat.vx * nx + boat.vz * nz > -0.5) return;
     // Mostly back up the river, a little away from the tentacle.
-    const f = forwardOf(this.river.at(this.boat.s).dir);
+    const f = forwardOf(this.river.at(boat.s).dir);
     const bx = -f.x * 0.8 + nx * 0.6;
     const bz = -f.z * 0.8 + nz * 0.6;
     const length = Math.hypot(bx, bz) || 1;
-    this.boat.knock(bx / length, bz / length, cfg.knockSpeed, cfg.spinDeg * RAD * (Math.random() < 0.5 ? -1 : 1));
+    boat.knock(bx / length, bz / length, cfg.knockSpeed, cfg.spinDeg * RAD * (Math.random() < 0.5 ? -1 : 1));
+    this.spray.splash(boat.x, boat.z, 1.5);
+    if (!mine) return;
+    this.sinceKnock = 0;
     this.bumps++;
     this.streak = 0;
     this.flash('KRAKEN! Thrown back', 'bump');
     this.cue('bump');
     sound.play('golf-wall', cfg.hitVolume, 0.7);
-    this.spray.splash(this.boat.x, this.boat.z, 1.5);
   }
 
   private flash(text: string, kind: string): void {
@@ -542,7 +615,8 @@ export class Kayak {
       const before = this.boat.s;
       const was = { s: this.boat.s, d: this.boat.d };
       const bump = this.boat.step(STEP, this.river);
-      this.hitKraken();
+      this.hitKraken(this.boat, true);
+      this.stepRivals();
       this.judgeGates(was);
       if (bump && this.finishedMs === null) {
         this.bumps++;
@@ -557,6 +631,9 @@ export class Kayak {
         const medal = this.finishedMs / 1000 <= TUNING.kayak.courses[this.river.course].bronzeSeconds;
         sound.play(medal ? 'jingle-win' : 'jingle-hole-in', TUNING.kayak.sounds.finish);
         for (const paddler of this.paddlers) paddler.setCheering(true);
+        // The place: boats already home with a better total, and those still out that will beat it.
+        const mine = this.raceTime + this.penalty;
+        this.place = 1 + this.rivals.filter(({ rival }) => (rival.finishedAt !== null ? rival.total(0) : this.raceTime + (this.river.length - rival.boat.s) / 4 + rival.penalty) < mine).length;
       }
     }
     const way = this.river.wayAt(this.boat.s, this.boat.d)?.way ?? null;
@@ -572,6 +649,7 @@ export class Kayak {
     this.time += dt;
     this.updateKraken(dt);
     this.updateMonkeys(dt, now);
+    this.updateRivals(dt);
     const roughness = this.river.rapidAt(this.boat.s, this.boat.d);
     this.rideWaves(dt);
     this.boatGroup.updateMatrixWorld(true);
@@ -741,6 +819,27 @@ export class Kayak {
       seatEl.style.setProperty('--colour', player?.colour ?? '#8aa4b8');
     });
 
+    // Who leads: every boat by how far down the river it is (boats that are home keep their finishing order).
+    let standings = '';
+    if (this.rivals.length > 0) {
+      const time = this.raceTime;
+      const rows = [
+        { name: 'YOU', colour: '#ff8a1f', s: this.boat.s, home: this.finishedMs !== null ? time : null },
+        ...this.rivals.map(({ rival }) => ({ name: rival.name, colour: rival.colour, s: rival.boat.s, home: rival.finishedAt })),
+      ];
+      // The players' clock stops at the finish, so "home" for them is just "before every boat still out".
+      rows.sort((a, b) => (a.home !== null && b.home !== null ? 0 : a.home !== null ? -1 : b.home !== null ? 1 : b.s - a.s));
+      if (this.place !== null) {
+        const me = rows.findIndex((row) => row.name === 'YOU');
+        rows.splice(this.place - 1, 0, ...rows.splice(me, 1));
+      }
+      standings = rows.map((row, i) => `<div class="kr-row${row.name === 'YOU' ? ' me' : ''}"><b>${i + 1}</b><i style="background:${row.colour}"></i>${row.name}</div>`).join('');
+    }
+    if (this.standingsEl.dataset.rows !== standings) {
+      this.standingsEl.dataset.rows = standings;
+      this.standingsEl.innerHTML = standings;
+    }
+
     let big = '';
     if (this.finishedMs !== null) {
       const share = this.pairs ? Math.round((this.inSync / this.pairs) * 100) : 0;
@@ -748,8 +847,9 @@ export class Kayak {
       const seconds = this.finishedMs / 1000;
       const medal = seconds <= run.goldSeconds ? '🥇 GOLD' : seconds <= run.silverSeconds ? '🥈 SILVER' : seconds <= run.bronzeSeconds ? '🥉 BRONZE' : 'No medal this time';
       const next = seconds <= run.goldSeconds ? '' : ` (${seconds <= run.silverSeconds ? `gold under ${formatTime(run.goldSeconds * 1000)}` : seconds <= run.bronzeSeconds ? `silver under ${formatTime(run.silverSeconds * 1000)}` : `bronze under ${formatTime(run.bronzeSeconds * 1000)}`})`;
+      const placed = this.place === null || this.rivals.length === 0 ? '' : `${['🏆 1st', '2nd', '3rd', '4th'][this.place - 1]} of ${this.rivals.length + 1} boats\n`;
       big =
-        `${medal} · ${formatTime(this.finishedMs)}${next}\n` +
+        `${placed}${medal} · ${formatTime(this.finishedMs)}${next}\n` +
         `gates ${passed} / ${this.gateStates.length}${this.penalty > 0 ? ` (+${this.penalty} s)` : ''} · ${share} % in sync · best streak ${this.bestStreak} · ${this.boosts} ${this.boosts === 1 ? 'boost' : 'boosts'} · ${this.bumps} bumps\nEnter = again · ← → other course`;
     } else if (this.startedAt === null) {
       const phones = this.seats.map((p, seat) => (p?.connected ? this.poses[seat] : null)).filter((p): p is Pose => p !== null);

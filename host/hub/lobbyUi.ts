@@ -271,6 +271,10 @@ export class LobbyUi {
       // Works without phones too: the Mac keyboard can steer (← →).
       return { enabled: true, label: 'Play', note: phones === 0 ? 'No phone yet: ← → steer on the Mac' : phones > 4 ? 'The first four race' : '', warn: false };
     }
+    if (face.id === 'kayak') {
+      // Works without phones too: the Mac keyboard can paddle (A and L).
+      return { enabled: true, label: 'Play', note: phones === 0 ? 'No phone yet: A and L paddle on the Mac' : phones === 1 ? 'One phone: the other paddler is the Mac key L' : phones > 2 ? 'The first two paddle' : '', warn: false };
+    }
     if (face.id === 'badminton') {
       // Works without phones too: the Mac keyboard can swing (Space, ↑).
       const note = phones === 0 ? 'No phone yet: Space swings on the Mac' : phones > 2 ? 'The first two play' : '';
@@ -395,6 +399,16 @@ const ICONS: Record<FaceInfo['icon'], string> = {
     <path d="M70 92 Q96 100 78 112 Q62 122 92 130" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
     <rect x="103" y="100" width="4" height="30" rx="2" fill="#f3f5ff"/><path d="M107 101 L128 108 L107 115 Z" fill="#ff5b6e"/>
     <circle cx="124" cy="36" r="12" fill="#ffc890"/>
+  </svg>`,
+  kayak: `<svg viewBox="0 0 160 160" aria-hidden="true">
+    <ellipse cx="80" cy="118" rx="70" ry="22" fill="#bfeeff"/>
+    <path d="M14 112 Q80 132 146 112 Q80 96 14 112 Z" fill="#ff8a1f"/>
+    <path d="M52 110 Q80 118 108 110 Q80 104 52 110 Z" fill="#2b3a4a"/>
+    <circle cx="80" cy="76" r="15" fill="#ffc890"/>
+    <rect x="68" y="88" width="24" height="22" rx="9" fill="#ffd43b"/>
+    <path d="M30 60 L130 104" stroke="#2b3a4a" stroke-width="6" stroke-linecap="round"/>
+    <ellipse cx="28" cy="58" rx="13" ry="8" transform="rotate(24 28 58)" fill="#ff5b6e"/>
+    <ellipse cx="132" cy="105" rx="13" ry="8" transform="rotate(24 132 105)" fill="#ff5b6e"/>
   </svg>`,
   mystery: `<svg viewBox="0 0 160 160" aria-hidden="true">
     <rect x="34" y="34" width="92" height="92" rx="22" fill="#5b4fd6"/><rect x="34" y="34" width="92" height="46" rx="22" fill="#6f63ee"/>

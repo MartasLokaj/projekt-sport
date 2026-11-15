@@ -50,6 +50,11 @@ export class Paddler {
     this.character.setLook(player ? lookOf(player) : NOBODY);
   }
 
+  /** A paddler who is not a player (a computer boat's crew). */
+  setLook(look: CharacterLook): void {
+    this.character.setLook(look);
+  }
+
   /** Arms up and cheering (at the finish), or back on the paddle. */
   setCheering(on: boolean): void {
     if (on === this.cheering) return;

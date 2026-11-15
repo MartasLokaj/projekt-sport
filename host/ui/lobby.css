@@ -1014,7 +1014,7 @@
 #setup[hidden] {
   display: none;
 }
-#setup.is-open {
+#lobby-screen > #setup.is-open {
   opacity: 1;
 }
 #setup.is-open .setup-head,

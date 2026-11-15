@@ -26,7 +26,7 @@ export type FaceInfo = {
   status: FaceStatus;
   /** The game's own colour in the menu (its card, its dot, the glow on its side of the cube). */
   accent: string;
-  icon: 'golf' | 'shuttle' | 'stone' | 'ski' | 'mystery';
+  icon: 'golf' | 'shuttle' | 'stone' | 'ski' | 'kayak' | 'mystery';
   minPlayers: number;
   maxPlayers: number;
   /** One line on how you play with the phone. */
@@ -119,7 +119,20 @@ export const FACES: readonly FaceInfo[] = [
     normal: [-1, 0, 0],
     forward: [0, 0, 1],
   },
-  { id: 'mystery-3', ...MYSTERY, normal: [0, 0, -1], forward: [0, 1, 0] },
+  {
+    id: 'kayak',
+    title: 'Kayak',
+    description: 'Paddle a wild canyon river together. Race the other boats, dodge the kraken and the monkeys.',
+    status: 'prototype',
+    accent: '#ff9d3c',
+    icon: 'kayak',
+    minPlayers: 1,
+    maxPlayers: 2,
+    controls: 'Hold the phone like the middle of a paddle',
+    modes: [{ label: 'River race', detail: 'Two phones paddle one boat · up to 3 computer boats', players: [0, 2], levels: true }],
+    normal: [0, 0, -1],
+    forward: [0, 1, 0],
+  },
   { id: 'mystery-4', ...MYSTERY, normal: [0, -1, 0], forward: [0, 0, -1] },
 ];
 
@@ -132,6 +145,7 @@ export function buildFace(face: FaceInfo, kit: FaceKit, size: number): THREE.Gro
   if (face.id === 'badminton') return badmintonWorld(kit, size);
   if (face.id === 'curling') return curlingWorld(size);
   if (face.id === 'ski') return skiWorld(size);
+  if (face.id === 'kayak') return kayakWorld(size);
   return constructionWorld(FACES.indexOf(face), size);
 }
 
@@ -837,6 +851,130 @@ function skiWorld(size: number): THREE.Group {
 }
 
 /** The curling side: a snowy island with a frozen pond; a stone slides into the house again and again. */
+/**
+ * The kayak side: a little sandstone canyon with a river winding through it, a waterfall, a rope bridge, a
+ * kayak paddling down again and again, and the kraken's tentacle waving from the water.
+ */
+function kayakWorld(size: number): THREE.Group {
+  const g = new THREE.Group();
+  const ground = new THREE.Mesh(new RoundedBoxGeometry(size - 0.6, 0.2, size - 0.6, 4, 0.1), mat('#e9b27a', 0.95));
+  ground.receiveShadow = true;
+  g.add(ground);
+  const random = seededRandom(19);
+  const reach = size / 2 - 0.55;
+  const path = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.5, 0, -reach),
+    new THREE.Vector3(0.7, 0, -reach * 0.55),
+    new THREE.Vector3(-0.6, 0, -reach * 0.05),
+    new THREE.Vector3(0.6, 0, reach * 0.45),
+    new THREE.Vector3(-0.2, 0, reach),
+  ]);
+  // The river: a ribbon along the path, with a paler strip of foam down the middle.
+  const ribbon = (half: number, y: number, colour: string, roughness: number): void => {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let i = 0; i <= 60; i++) {
+      const p = path.getPoint(i / 60);
+      const tangent = path.getTangent(i / 60);
+      positions.push(p.x - tangent.z * half, y, p.z + tangent.x * half, p.x + tangent.z * half, y, p.z - tangent.x * half);
+      if (i > 0) indices.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour, roughness, side: THREE.DoubleSide }));
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  };
+  ribbon(0.52, 0.103, '#f1dcab', 0.9);
+  ribbon(0.42, 0.108, '#2fa8dc', 0.2);
+  ribbon(0.07, 0.111, '#bfeeff', 0.3);
+  // Canyon walls: striped sandstone blocks along both banks.
+  const layers = ['#c8683e', '#e2915a', '#f1b77c', '#d77c48'];
+  for (let i = 0; i < 26; i++) {
+    const t = (i + 0.5) / 26;
+    const p = path.getPoint(t);
+    const tangent = path.getTangent(t);
+    const side = i % 2 === 0 ? 1 : -1;
+    const out = 1.0 + random() * 0.55;
+    const x = p.x + tangent.z * out * side;
+    const z = p.z - tangent.x * out * side;
+    if (Math.abs(x) > reach || Math.abs(z) > reach) continue;
+    const w = 0.5 + random() * 0.35;
+    const steps = 2 + Math.floor(random() * 3);
+    for (let k = 0; k < steps; k++) {
+      const block = new THREE.Mesh(new RoundedBoxGeometry(w * (1 - k * 0.14), 0.24, w * (1 - k * 0.14), 2, 0.05), mat(layers[(i + k) % layers.length], 0.95));
+      block.position.set(x, 0.2 + k * 0.23, z);
+      block.rotation.y = random() * 3;
+      block.castShadow = true;
+      block.receiveShadow = true;
+      g.add(block);
+    }
+    if (random() < 0.45) {
+      const pine = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.42, 8), mat('#3f9b55', 0.8));
+      pine.position.set(x, 0.3 + steps * 0.23, z);
+      pine.castShadow = true;
+      g.add(pine);
+    }
+  }
+  // A waterfall down a tall rock in a corner.
+  const cliff = new THREE.Mesh(new RoundedBoxGeometry(0.9, 1.5, 0.8, 3, 0.08), mat('#d77c48', 0.95));
+  cliff.position.set(reach - 0.45, 0.85, -reach + 0.5);
+  cliff.castShadow = true;
+  const fall = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 1.45), new THREE.MeshStandardMaterial({ color: '#d6f4ff', roughness: 0.2, transparent: true, opacity: 0.9 }));
+  fall.position.set(reach - 0.45, 0.86, -reach + 0.92);
+  g.add(cliff, fall);
+  // A rope bridge over the river.
+  const over = path.getPoint(0.62);
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.04, 0.2), mat('#a9794d', 0.9));
+  bridge.position.set(over.x, 0.95, over.z);
+  bridge.castShadow = true;
+  g.add(bridge);
+  for (const end of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6), mat('#6b4a2e', 0.9));
+    post.position.set(over.x + end * 1.12, 0.55, over.z);
+    g.add(post);
+  }
+  // The kayak with its two paddlers, and the kraken's tentacle.
+  const kayak = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), mat('#ff8a1f', 0.5));
+  hull.scale.set(0.085, 0.06, 0.34);
+  kayak.add(hull);
+  const blades: THREE.Mesh[] = [];
+  [-0.1, 0.1].forEach((z, k) => {
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), mat(k === 0 ? '#ffd43b' : '#4dabf7', 0.7));
+    body.position.set(0, 0.07, z);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), mat('#f3c79a', 0.8));
+    head.position.set(0, 0.15, z);
+    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.015, 0.035), mat('#2b3a4a', 0.6));
+    paddle.position.set(0, 0.1, z - 0.04);
+    blades.push(paddle);
+    kayak.add(body, head, paddle);
+  });
+  kayak.traverse((o) => (o.castShadow = true));
+  g.add(kayak);
+  const tentacle = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.6, 10), mat('#8e3fa8', 0.5));
+  const lair = path.getPoint(0.36);
+  tentacle.position.set(lair.x + 0.12, 0.3, lair.z);
+  tentacle.castShadow = true;
+  g.add(tentacle);
+  const tick: Tick = (time) => {
+    const t = (time / 9) % 1;
+    const p = path.getPoint(t);
+    const tangent = path.getTangent(t);
+    kayak.position.set(p.x - 0.12 * tangent.z, 0.15 + Math.sin(time * 5) * 0.012, p.z + 0.12 * tangent.x);
+    kayak.rotation.y = Math.atan2(tangent.x, tangent.z);
+    blades.forEach((blade, k) => (blade.rotation.z = Math.sin(time * 7 + k * 0.4) * 0.5));
+    tentacle.rotation.z = Math.sin(time * 2.1) * 0.35;
+    tentacle.rotation.x = Math.cos(time * 1.6) * 0.25;
+    tentacle.position.y = 0.3 + Math.sin(time * 0.9) * 0.12;
+    fall.material.opacity = 0.8 + Math.sin(time * 9) * 0.1;
+  };
+  g.userData.tick = tick;
+  return g;
+}
+
 function curlingWorld(size: number): THREE.Group {
   const g = new THREE.Group();
   const snow = new THREE.Mesh(new RoundedBoxGeometry(size - 0.6, 0.2, size - 0.6, 4, 0.1), mat('#f4f8fc', 0.95));
