@@ -1091,6 +1091,17 @@ body, round mitten hands, sturdier legs, chunky shoes).
   (3.2 m/s) and spins it 75°, phones get the `bump` cue; no penalty seconds. Sounds reuse `ui-back`,
   `golf-splash`, `golf-wall` at a lower pitch. Checked in the browser with keys (warning, tentacle, hit).
   **NOT checked: sounds, real phones, a whole medium run.**
+- User: "je to goat diky" (medium course + kraken approved, keys only as far as known). Then asked for cute
+  **monkeys** everywhere: going hand over hand along the bridges (not walking on them), walking on the sides,
+  throwing bananas; a hit = a banana on the screen for 2 seconds.
+- **Monkeys — built 2026-11-15, waiting for the user's test.** `host/kayak/monkeys.ts` (`Monkeys`: 2 hang under
+  each rope bridge and go hand over hand, about 3 per 100 m walk on the ledges; drawn only near the boat; about
+  every 13 s the nearest one ahead throws a banana at where the boat will be; each throws once a run),
+  `Kayak.updateMonkeys` (hit = `.kr-banana` overlay for 2 s, `bump` cue, "Banana!"), `Canyon.onWall` / `.bridges`
+  now exported from `scenery.ts`, `TUNING.kayak.monkeys`, style in `host/ui/kayak.css`. Both courses. Sounds
+  reuse `ui-select` (throw) and `shuttle-sand` (hit). Checked in the browser with keys (hanging monkey close up,
+  walkers, a forced throw and hit, the banana overlay). **NOT checked: sounds, real phones, how often bananas hit
+  in a real run.**
 - Open questions for later
   phases: cube side `mystery-3` or `mystery-4` (K12), what 3 phones do (K12), back stroke by motion or button (K6).
 

@@ -314,7 +314,14 @@ function strataTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-export type Canyon = { group: THREE.Group; update: (time: number) => void };
+export type Canyon = {
+  group: THREE.Group;
+  update: (time: number) => void;
+  /** A spot on a wall: side -1 left / 1 right, s metres along the river, between step `row` and the next (t = 0..1); width = how wide that step is there. */
+  onWall: (side: number, s: number, row: number, t: number) => { x: number; y: number; z: number; width: number };
+  /** The rope bridges: deck(t) = a point on the planks from one end (0) to the other (1); length in metres. */
+  bridges: { deck: (t: number) => THREE.Vector3; length: number }[];
+};
 
 /** The canyon round the river: walls, waterfalls, bridges, greenery, stones, reeds and the foam round each rock. */
 export function makeCanyon(river: River): Canyon {
@@ -631,6 +638,7 @@ export function makeCanyon(river: River): Canyon {
   // Rope bridges from one upper ledge to the other: planks on a sagging line, two hand ropes on posts.
   const plankMaterial = flat(look.plank);
   const ropeMaterial = new THREE.MeshStandardMaterial({ color: look.rope, roughness: 1 });
+  const bridges: Canyon['bridges'] = [];
   for (const s of plan.bridges) {
     const from = onWall(-1, s, 4, 0.3);
     const to = onWall(1, s, 4, 0.3);
@@ -639,6 +647,7 @@ export function makeCanyon(river: River): Canyon {
     const across = new THREE.Vector3(-along.z, 0, along.x);
     const deck = (t: number): THREE.Vector3 =>
       new THREE.Vector3(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + 0.15 - look.bridgeSag * 4 * t * (1 - t), from.z + (to.z - from.z) * t);
+    bridges.push({ deck, length });
     const count = Math.round(length / 0.5);
     const planks = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 0.08, 0.38), plankMaterial, count);
     const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 5), ropeMaterial, Math.ceil(count / 3) * 2);
@@ -671,6 +680,8 @@ export function makeCanyon(river: River): Canyon {
 
   return {
     group,
+    onWall,
+    bridges,
     update: (time) => {
       fall.uniforms.time.value = time;
       for (const puff of puffs) {

@@ -7,6 +7,7 @@ import { makeClouds, makeSky } from '../badminton/venue/sea.ts';
 import { Boat, type Push } from './boat.ts';
 import { Spray } from './effects.ts';
 import { Kraken } from './kraken.ts';
+import { Monkeys } from './monkeys.ts';
 import { Paddler } from './paddlers.ts';
 import { COURSES, forwardOf, gateCrossing, rightOf, River, type CourseName } from './river.ts';
 import { makeCanyon, makeWater, waveHeight, type Canyon, type Water } from './scenery.ts';
@@ -23,6 +24,8 @@ import { StrokeSync, type Seat, type SeatStroke } from './sync.ts';
 // into a narrow white-water FAST way and a wide calm SAFE way (a sign on the island's tip shows which is which).
 // Kraken (MEDIUM course): at a few marks a "!" blinks on the water ahead, then a tentacle comes up there for a few
 // seconds; a boat that touches it is thrown back and spun (kraken.ts).
+// Monkeys (monkeys.ts): they go hand over hand under the rope bridges and stroll on the ledges; now and then one
+// throws a banana, and a boat it hits has a banana over the picture for two seconds.
 // Feel (K4): both phones buzz on an in-sync pair, on a bump and when the boost starts (`onCue`).
 // Sync meter (K5): in-sync pairs in a row fill it, an out-of-sync pair takes some back, a stroke alone (steering)
 // changes nothing; a full meter = a few seconds of boost.
@@ -154,6 +157,10 @@ export class Kayak {
   private sinceKnock = Infinity;
   private water: Water | null = null;
   private canyon: Canyon | null = null;
+  private monkeys: Monkeys | null = null;
+  private readonly bananaEl: HTMLElement;
+  /** Performance time until which the banana covers the picture (0 = not). */
+  private bananaUntil = 0;
   /** The boat's heading last frame and its smoothed lean into the turn (radians). */
   private lastHeading = 0;
   private lean = 0;
@@ -205,9 +212,11 @@ export class Kayak {
     this.meterTextEl = el('div', 'kr-meter-text', this.meterEl, 'SYNC');
     this.flashEl = el('div', 'kr-flash', this.root);
     this.bigEl = el('div', 'kr-big', this.root);
+    this.bananaEl = el('div', 'kr-banana', this.root);
+    el('span', '', this.bananaEl, '🍌');
     const seatsEl = el('div', 'kr-seats', this.root);
     for (let seat = 0; seat < 2; seat++) this.seatEls.push(el('div', 'kr-seat', seatsEl));
-    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · go through the green gates · steer round the kraken · fill the SYNC meter for a boost · Mac: A front, L back, ← → course, R again, T stroke test, Esc back');
+    el('div', 'kr-help', this.root, 'Both together = straight · front alone = turn right · back alone = turn left · go through the green gates · steer round the kraken · monkeys throw bananas · fill the SYNC meter for a boost · Mac: A front, L back, ← → course, R again, T stroke test, Esc back');
     document.body.append(this.root);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -266,6 +275,9 @@ export class Kayak {
     this.inRapids = false;
     this.way = null;
     this.kraken.reset();
+    this.monkeys?.reset();
+    this.bananaUntil = 0;
+    this.bananaEl.classList.remove('show');
     this.krakensDone = 0;
     this.sinceKnock = Infinity;
     this.meter = this.boosts = this.streak = this.bestStreak = 0;
@@ -454,6 +466,31 @@ export class Kayak {
     }
   }
 
+  /** The monkeys move; a banana one of them threw may land on the boat: then it covers the picture for a moment. */
+  private updateMonkeys(dt: number, now: number): void {
+    const cfg = TUNING.kayak.monkeys;
+    const flow = this.river.flowAt(this.boat.s, this.boat.d);
+    const f = forwardOf(this.river.at(this.boat.s).dir);
+    const running = this.startedAt !== null && this.finishedMs === null;
+    const event = this.monkeys?.update(dt, this.time, { x: this.boat.x, z: this.boat.z, fx: f.x, fz: f.z, vx: this.boat.vx + flow.x, vz: this.boat.vz + flow.z }, running);
+    if (event === 'throw') sound.play('ui-select', cfg.throwVolume, 1.5);
+    else if (event === 'miss' && this.monkeys) this.spray.splash(this.monkeys.landed.x, this.monkeys.landed.z, 0.7);
+    else if (event === 'hit' && running) {
+      this.flash('Banana!', 'boost');
+      this.cue('bump');
+      sound.play('shuttle-sand', cfg.hitVolume, 0.8);
+      this.bananaEl.style.setProperty('--banana-time', `${cfg.screenSeconds}s`);
+      this.bananaEl.classList.remove('show');
+      void this.bananaEl.offsetWidth; // so the animation starts again
+      this.bananaEl.classList.add('show');
+      this.bananaUntil = now + cfg.screenSeconds * 1000;
+    }
+    if (this.bananaUntil > 0 && now >= this.bananaUntil) {
+      this.bananaUntil = 0;
+      this.bananaEl.classList.remove('show');
+    }
+  }
+
   /** The tentacle is solid: a boat that touches it is thrown back upstream and spun. */
   private hitKraken(): void {
     if (!this.kraken.solid || this.finishedMs !== null) return;
@@ -534,6 +571,7 @@ export class Kayak {
 
     this.time += dt;
     this.updateKraken(dt);
+    this.updateMonkeys(dt, now);
     const roughness = this.river.rapidAt(this.boat.s, this.boat.d);
     this.rideWaves(dt);
     this.boatGroup.updateMatrixWorld(true);
@@ -761,7 +799,8 @@ export class Kayak {
     };
     this.water = makeWater(river);
     this.canyon = makeCanyon(river);
-    scene.add(this.water.mesh, this.canyon.group);
+    this.monkeys = new Monkeys(river, this.canyon);
+    scene.add(this.water.mesh, this.canyon.group, this.monkeys.group);
     const sand = new THREE.MeshStandardMaterial({ color: '#ecd9a0', roughness: 1 });
     for (const side of [1, -1] as const) scene.add(new THREE.Mesh(ribbon((h) => h, (h) => h + 2.4, 0.22, side), sand));
     // Open water far under everything, so no gaps show past the two ends of the canyon.

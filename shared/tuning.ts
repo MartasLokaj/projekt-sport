@@ -1671,6 +1671,37 @@ export const TUNING = {
       hitVolume: 1,
     },
     /**
+     * Monkeys round the river: `perBridge` hang under each rope bridge and go hand over hand along it
+     * (`hangSpeed` m/s); `walkersPer100m` walk to and fro on the rock ledges (`walkSpeed` m/s, a stretch of
+     * `walkStretch` metres). They are `size` times a 1 m monkey and are only drawn within `showWithin` metres.
+     * Bananas: about every `throwEvery` seconds a monkey ahead of the boat, `throwNear`..`throwFar` metres away,
+     * throws one. It flies `flySeconds` (arc `flyHeight` metres high) to where the boat will be, give or take
+     * `aimError` metres; a boat within `hitRadius` of where it lands gets a banana over the screen for
+     * `screenSeconds`. Each monkey throws once a run.
+     */
+    monkeys: {
+      perBridge: 2,
+      walkersPer100m: 3.2,
+      size: 1.5,
+      hangSpeed: 0.9,
+      walkSpeed: 1.1,
+      walkStretch: 14,
+      showWithin: 95,
+      throwEvery: 13,
+      throwNear: 7,
+      throwFar: 26,
+      flySeconds: 1.25,
+      flyHeight: 2.6,
+      aimError: 1.1,
+      hitRadius: 1.7,
+      screenSeconds: 2,
+      fur: '#8a5a3c',
+      face: '#f2cfa5',
+      banana: '#ffd43b',
+      throwVolume: 0.7,
+      hitVolume: 1,
+    },
+    /**
      * The courses (← → before the start picks one). `river` = what differs from the settings above; `forks`: at =
      * where the island starts (metres), length, fast = which side the FAST way is on (-1 left, 1 right);
      * waterfalls (side: -1 left wall, 1 right wall) and rope bridges at these metres; krakens: the kraken wakes

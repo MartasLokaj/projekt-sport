@@ -63,3 +63,19 @@
 .kr-meter.boost .kr-meter-fill { background: #ffd43b; transition: none; }
 .kr-meter.boost .kr-meter-text { color: #142032; }
 .kr-flash.boost { color: #f59f00; }
+
+/* A banana thrown by a monkey: it covers most of the picture for a moment, then slides off. */
+.kr-banana { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; z-index: 6; }
+.kr-banana.show { display: flex; animation: kr-banana-slide var(--banana-time, 2s) ease-in forwards; }
+.kr-banana::before {
+  content: ''; position: absolute; width: 120vmin; height: 92vmin; border-radius: 46% 54% 50% 50% / 55% 48% 52% 45%;
+  background: radial-gradient(closest-side, #fff3bf 0%, #ffe066 45%, #ffd43b 72%, rgba(255, 212, 59, 0) 100%);
+}
+.kr-banana span { position: relative; font-size: 66vmin; line-height: 1; transform: rotate(-18deg); filter: drop-shadow(0 1vmin 2vmin rgba(0, 0, 0, 0.35)); }
+@keyframes kr-banana-slide {
+  0% { transform: scale(0.2); opacity: 0; }
+  7% { transform: scale(1.1); opacity: 1; }
+  14% { transform: scale(1); }
+  72% { transform: translateY(5vh); opacity: 1; }
+  100% { transform: translateY(45vh); opacity: 0; }
+}
