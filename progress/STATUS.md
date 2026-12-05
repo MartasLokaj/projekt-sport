@@ -1156,3 +1156,12 @@ Summary of what is left, given to the user on 2026-10-31 (waiting for them to pi
   playtest with friends).
 - **Phase 5 avatar (AVATAR.md):** step 1 approved; step 2 (phone editor, live on the TV) built → user tests it on
   real phones → step 3.
+
+### Setup screen for every game — built 2026-12-05, waiting for the user's test
+- User asked for the setup screen ("mini menu") on every sport and a picture on the Badminton card.
+- Minigolf (course 3/9 holes, empty seats "Free seat"), Badminton (computer level, match length; 2 or 4 seats by
+  phones), Curling (4 or 8 stones per end via `Curling.stonesPerEnd`; "Red vs Yellow" shown locked). `SetupInfo.emptySeat`.
+- Badminton card: the picture was there but scrolled out of the tall card; modes that don't match the phones now
+  fold to one line and a new card starts scrolled to the top.
+- Checked in the offline browser page (Badminton and Curling screens). **NOT checked: Start through the real
+  server for all three, Minigolf setup (needs a phone joined), real phones.**
