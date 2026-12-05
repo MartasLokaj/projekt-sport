@@ -2,7 +2,7 @@ import { WS_PATH, type ClientMessage, type GameState, type PlayerInfo, type Serv
 import { TUNING } from '../shared/tuning.ts';
 import { Game } from './game/Game.ts';
 import { Hub } from './hub/Hub.ts';
-import { LobbyUi, type CpuLevel } from './hub/lobbyUi.ts';
+import { LobbyUi, type CourseId, type CpuLevel, type MatchLength } from './hub/lobbyUi.ts';
 import { SetupUi, type SetupInfo } from './hub/setupUi.ts';
 import { Badminton } from './badminton/Badminton.ts';
 import { Curling } from './curling/Curling.ts';
@@ -309,6 +309,7 @@ function showCurling(on: boolean): void {
         powerFill: document.getElementById('curling-power-fill')!,
       });
       if (import.meta.env.DEV) Object.assign(window, { curling }); // for debugging in the browser console
+      curling.stonesPerEnd = curlingStones;
       curling.start();
       curling.swoopIn();
     });
@@ -465,6 +466,16 @@ setup.onStart = (values) => {
     skiChoice.tracks = values.tracks === 'on';
     lobbyUi.setCpuLevel(values.level as CpuLevel);
     send({ type: 'ski_mode', on: true });
+  } else if (game === 'minigolf') {
+    lobbyUi.course = values.course as CourseId;
+    send({ type: 'start_game', firstHole: firstHoleForTesting(), course: lobbyUi.course });
+  } else if (game === 'badminton') {
+    lobbyUi.setCpuLevel(values.level as CpuLevel);
+    lobbyUi.matchLength = values.length as MatchLength;
+    openBadminton('game');
+  } else if (game === 'curling') {
+    curlingStones = Number(values.stones);
+    send({ type: 'curling_mode', on: true });
   } else if (game === 'kayak') {
     kayakChoice.course = values.course as CourseName;
     kayakChoice.rivals = Number(values.rivals);
@@ -472,6 +483,106 @@ setup.onStart = (values) => {
     send({ type: 'kayak_mode', on: true });
   }
 };
+
+// Minigolf, Badminton and Curling setup screens (the same screen as Skiing and Kayak).
+function minigolfSetup(): SetupInfo {
+  return {
+    game: 'minigolf',
+    title: 'Minigolf',
+    accent: '#3ddc84',
+    seats: 4,
+    note: 'Hold the phone like a putter and swing. Players take turns; the lowest total wins.',
+    emptySeat: { name: 'Free seat', detail: 'Join with a phone' },
+    rows: [
+      {
+        id: 'course',
+        label: 'Course',
+        column: 'left',
+        value: lobbyUi.course,
+        options: (Object.keys(TUNING.rules.courses) as CourseId[]).map((id) => ({
+          id,
+          label: TUNING.rules.courses[id].label,
+          detail: TUNING.rules.courses[id].detail,
+        })),
+      },
+    ],
+  };
+}
+
+function badmintonSetup(): SetupInfo {
+  const phones = players.filter((p) => p.connected).length;
+  return {
+    game: 'badminton',
+    title: 'Badminton',
+    accent: '#ff7a59',
+    seats: phones >= 3 ? 4 : 2,
+    note:
+      phones >= 3
+        ? 'Two against two: first and third phone on one side, second and fourth on the other. Swing like a racket.'
+        : phones === 2
+          ? 'One against one on a split screen. Swing like a racket when the shuttle reaches you.'
+          : 'You against the computer. Swing like a racket when the shuttle reaches you.',
+    rows: [
+      {
+        id: 'level',
+        label: 'Computer player',
+        column: 'left',
+        value: lobbyUi.cpuLevel,
+        options: [
+          { id: 'easy', label: 'Easy', detail: 'Gentle, easy shots' },
+          { id: 'normal', label: 'Normal', detail: 'A fair match' },
+          { id: 'pro', label: 'Pro', detail: 'Fast, aims for the corners' },
+        ],
+      },
+      {
+        id: 'length',
+        label: 'Match length',
+        column: 'middle',
+        value: lobbyUi.matchLength,
+        options: (Object.keys(TUNING.badminton.matchLengths) as MatchLength[]).map((id) => {
+          const m = TUNING.badminton.matchLengths[id];
+          return { id, label: m.label, detail: `First to ${m.to}, win by ${m.winBy}` };
+        }),
+      },
+    ],
+  };
+}
+
+/** Stones per end, chosen on the curling setup screen. */
+let curlingStones: number = TUNING.curling.stonesPerEnd;
+
+function curlingSetup(): SetupInfo {
+  return {
+    game: 'curling',
+    title: 'Curling',
+    accent: '#5cc8ff',
+    seats: 4,
+    note: 'Swing the phone like a putter to throw. Any phone throws the next stone.',
+    emptySeat: { name: 'Free seat', detail: 'Join with a phone' },
+    rows: [
+      {
+        id: 'stones',
+        label: 'Stones per end',
+        column: 'left',
+        value: String(curlingStones),
+        options: [
+          { id: '4', label: '4 stones', detail: 'A quick end' },
+          { id: '8', label: '8 stones', detail: 'The real thing' },
+        ],
+      },
+      {
+        id: 'mode',
+        label: 'Mode',
+        column: 'middle',
+        value: 'practice',
+        options: [
+          { id: 'practice', label: 'Practice', detail: 'Throw and learn the ice' },
+          { id: 'match', label: 'Red vs Yellow', detail: 'Teams and scoring', locked: true },
+        ],
+      },
+    ],
+  };
+}
 
 // Kayak (KAYAK.md): the Kayak side of the cube → Play opens its setup screen (course, computer boats, their
 // level) → Start. K in the lobby is a shortcut straight into the river with the last choices. In the river T
@@ -585,11 +696,11 @@ function startSelected(): void {
   if (!lobbyUi.playState(hub?.selected).enabled) return;
   lobbyUi.pressPlay();
   if (hub?.selected?.id === 'badminton') {
-    openBadminton('game');
+    openSetup(badmintonSetup());
     return;
   }
   if (hub?.selected?.id === 'curling') {
-    send({ type: 'curling_mode', on: true });
+    openSetup(curlingSetup());
     return;
   }
   if (hub?.selected?.id === 'ski') {
@@ -600,7 +711,7 @@ function startSelected(): void {
     openSetup(kayakSetup());
     return;
   }
-  send({ type: 'start_game', firstHole: firstHoleForTesting(), course: lobbyUi.course });
+  openSetup(minigolfSetup());
 }
 
 /** Testing shortcut: open the page with ?hole=4 to start the game at hole 4. */

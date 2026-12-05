@@ -342,6 +342,8 @@ export class LobbyUi {
     note.classList.toggle('is-warn', play.warn);
 
     if (changed) {
+      // A new game's card starts at its top, with its picture showing.
+      this.pick.scrollTop = 0;
       const art = this.$('pick-art');
       art.querySelector('svg')?.remove();
       art.insertAdjacentHTML('beforeend', ICONS[face.icon]);

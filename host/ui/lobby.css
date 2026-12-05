@@ -339,6 +339,15 @@
 .mode > div:first-child {
   flex: 1 1 auto;
 }
+/* Modes that don't match the phones joined fold to one short line, so a game with many modes keeps
+   its picture and its Play button on screen. */
+.mode:not(.is-active) {
+  padding-block: 6px;
+}
+.mode:not(.is-active) span,
+.mode:not(.is-active) .mode-levels {
+  display: none;
+}
 /* Easy / Normal / Pro in the Versus CPU row, on its own line under the text, centred in the row. */
 .mode:has(.mode-levels) {
   flex-wrap: wrap;

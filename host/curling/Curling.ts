@@ -88,6 +88,9 @@ export class Curling {
   // ---------- Public ----------
 
   /** Starts with an empty sheet and the first stone ready. */
+  /** Stones in one end (chosen on the setup screen; TUNING.curling.stonesPerEnd by default). */
+  stonesPerEnd: number = TUNING.curling.stonesPerEnd;
+
   start(): void {
     this.newEnd();
     this.placeCamera(true);
@@ -146,7 +149,7 @@ export class Curling {
     if (this.next) this.scene.remove(this.next);
     this.next = null;
     this.stillFor = 0;
-    if (this.thrown >= c.stonesPerEnd) {
+    if (this.thrown >= this.stonesPerEnd) {
       this.phase = 'end';
     } else {
       this.phase = 'aim';
@@ -341,7 +344,7 @@ export class Curling {
     this.hud.info.textContent =
       this.phase === 'end'
         ? 'End over · next end starts soon'
-        : `Stone ${Math.min(this.thrown + 1, c.stonesPerEnd)} of ${c.stonesPerEnd} · ${team} · Mac: ${curl}`;
+        : `Stone ${Math.min(this.thrown + 1, this.stonesPerEnd)} of ${this.stonesPerEnd} · ${team} · Mac: ${curl}`;
   }
 
   // ---------- Mac keyboard ----------

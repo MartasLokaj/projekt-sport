@@ -22,6 +22,8 @@ export type SetupInfo = {
   seats: number;
   /** A short line under the players, e.g. how the phones are held. */
   note: string;
+  /** What an empty seat says; default: the computer fills it. */
+  emptySeat?: { name: string; detail: string };
 };
 
 export class SetupUi {
@@ -167,6 +169,7 @@ export class SetupUi {
     const cards: HTMLElement[] = [];
     for (let seat = 0; seat < info.seats; seat++) {
       const player = phones[seat];
+      const empty = info.emptySeat ?? { name: 'Computer', detail: 'Fills the empty seat' };
       const card = el('div', player ? 'setup-seat' : 'setup-seat is-cpu');
       const face = el('span', 'cw-avatar');
       if (player) {
@@ -175,8 +178,8 @@ export class SetupUi {
         card.style.setProperty('--seat', player.colour);
       }
       const text = el('div', 'setup-seat-text');
-      text.append(el('b', '', player ? player.name : 'Computer'));
-      text.append(el('span', '', player ? (player.handedness === 'left' ? 'Left-handed' : 'Right-handed') : 'Fills the empty seat'));
+      text.append(el('b', '', player ? player.name : empty.name));
+      text.append(el('span', '', player ? (player.handedness === 'left' ? 'Left-handed' : 'Right-handed') : empty.detail));
       card.append(face, text);
       cards.push(card);
     }
